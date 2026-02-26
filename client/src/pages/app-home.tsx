@@ -16,6 +16,7 @@ import {
   Calendar, DollarSign, Send,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
 
 // ─── Demo data ────────────────────────────────────────────────────────────────
 
@@ -53,7 +54,7 @@ const FOCUS_OF_WEEK = {
 
 const QUICK_ACTIONS = [
   { href: "/dashboard", label: "Budget Dashboard", icon: DollarSign },
-  { href: "/planning", label: "Milestone Checklist", icon: ClipboardList },
+  { href: "/planning", label: "Milestones", icon: ClipboardList },
   { href: "/vendors", label: "Vendors", icon: Building2 },
   { href: "/quote-normalizer", label: "Quote Analysis", icon: FileText },
   { href: "/guests", label: "Guest List", icon: Users },
@@ -80,6 +81,7 @@ const TASK_STATUSES = ["To Do", "In Progress", "Done"] as const;
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function AppHome() {
+  const { user } = useAuth();
   const [selectedMood, setSelectedMood] = useState<string | null>(null);
   const [feelingInput, setFeelingInput] = useState("");
   const [feelingSubmitted, setFeelingSubmitted] = useState(false);
@@ -105,7 +107,7 @@ export default function AppHome() {
                 <Home className="w-4 h-4" />
                 <span className="text-sm uppercase tracking-wider font-semibold">Main</span>
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold font-serif">Alex & Jordan</h1>
+              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}</h1>
               <div className="flex items-center gap-2 mt-3 opacity-80">
                 <Calendar className="w-4 h-4 shrink-0" />
                 <span className="text-lg">{daysUntil} days to go · June 14, 2027</span>
