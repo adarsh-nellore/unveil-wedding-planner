@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
 import { Shell } from "@/components/layout/Shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -101,6 +102,15 @@ const COLLABORATOR_ROLES = ["Co-Planner", "View Only", "Wedding Planner"];
 export default function Dashboard() {
   const { user, isDemoMode } = useAuth();
   const useApi = !!user && !isDemoMode;
+  const { toast } = useToast();
+
+  const demoGuard = () => {
+    if (isDemoMode) {
+      toast({ title: "Sign up to make changes", description: "Create a free account to save your planning data." });
+      return true;
+    }
+    return false;
+  };
   const seededRef = useRef(false);
 
   // ── Budget from API ─────────────────────────────────────────────────────
@@ -239,11 +249,13 @@ export default function Dashboard() {
   };
 
   const unlockCat = (name: string) => {
+    if (demoGuard()) return;
     setCatLocked((prev) => ({ ...prev, [name]: false }));
     setCatEditVal((prev) => ({ ...prev, [name]: String(catTargets[name]) }));
   };
 
   const lockCat = (name: string) => {
+    if (demoGuard()) return;
     const parsed = parseInt(catEditVal[name].replace(/[^0-9]/g, ""), 10);
     if (!isNaN(parsed) && parsed > 0) {
       setCatTargets((prev) => ({ ...prev, [name]: parsed }));
@@ -263,6 +275,7 @@ export default function Dashboard() {
 
   const addCollaborator = () => {
     if (!collabEmail.trim()) return;
+    if (demoGuard()) return;
     setCollaborators((prev) => [...prev, { email: collabEmail.trim(), role: collabRole }]);
     setCollabEmail("");
     setCollabRole("Co-Planner");
@@ -323,6 +336,7 @@ export default function Dashboard() {
                 <Slider
                   value={overallBudget}
                   onValueChange={(v) => {
+                    if (demoGuard()) return;
                     setOverallBudget(v);
                     if (useApi) updateBudgetMutation.mutate(v[0]);
                   }}

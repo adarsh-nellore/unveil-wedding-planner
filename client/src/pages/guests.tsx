@@ -169,8 +169,17 @@ export default function Guests() {
     setDialogOpen(true);
   };
 
+  const demoGuard = () => {
+    if (isDemoMode) {
+      toast({ title: "Sign up to make changes", description: "Create a free account to save your planning data." });
+      return true;
+    }
+    return false;
+  };
+
   const saveGuest = async () => {
     if (!editGuest.name.trim()) return;
+    if (demoGuard()) return;
     try {
       if (useApi) {
         if (isEditing) {
@@ -197,6 +206,7 @@ export default function Guests() {
   };
 
   const deleteGuest = async (id: string) => {
+    if (demoGuard()) return;
     try {
       if (useApi) {
         await deleteMutation.mutateAsync(id);
@@ -213,6 +223,7 @@ export default function Guests() {
   };
 
   const cycleRsvp = async (id: string) => {
+    if (demoGuard()) return;
     const order: Guest["rsvp"][] = ["pending", "attending", "declined"];
     const guest = guests.find((g) => g.id === id);
     if (!guest) return;
@@ -235,6 +246,7 @@ export default function Guests() {
   };
 
   const bulkAddGuests = async () => {
+    if (demoGuard()) return;
     const lines = bulkText.split("\n").map((l) => l.trim()).filter(Boolean);
     const added: Omit<Guest, "id">[] = [];
     for (const line of lines) {

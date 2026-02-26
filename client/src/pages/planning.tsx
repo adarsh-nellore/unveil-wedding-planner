@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { Shell } from "@/components/layout/Shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -100,6 +101,15 @@ const daysUntil = Math.ceil((WEDDING_DATE.getTime() - Date.now()) / (1000 * 60 *
 export default function Planning() {
   const { user, isDemoMode } = useAuth();
   const useApi = !!user && !isDemoMode;
+  const { toast } = useToast();
+
+  const demoGuard = () => {
+    if (isDemoMode) {
+      toast({ title: "Sign up to make changes", description: "Create a free account to save your planning data." });
+      return true;
+    }
+    return false;
+  };
   const seededRef = useRef(false);
 
   // ── Milestones ───────────────────────────────────────────────────────────
@@ -233,6 +243,7 @@ export default function Planning() {
   const [editingMilestoneDate, setEditingMilestoneDate] = useState<string | null>(null);
 
   const updateMilestoneDate = async (id: string, date: string) => {
+    if (demoGuard()) return;
     if (useApi) {
       await updateMilestoneMutation.mutateAsync({ id, targetDate: date });
     } else {
@@ -247,6 +258,7 @@ export default function Planning() {
 
   const addMilestoneToPhase = async (tf: string) => {
     if (!quickAddText.trim()) return;
+    if (demoGuard()) return;
     const newMs = { label: quickAddText.trim(), timeframe: tf, done: false, sortOrder: milestones.length };
     if (useApi) {
       await createMilestoneMutation.mutateAsync(newMs);
@@ -264,6 +276,7 @@ export default function Planning() {
   const [showAddPayment, setShowAddPayment] = useState(false);
 
   const toggleMilestone = async (id: string) => {
+    if (demoGuard()) return;
     const ms = milestones.find((m) => m.id === id);
     if (!ms) return;
     if (useApi) {
@@ -274,6 +287,7 @@ export default function Planning() {
   };
 
   const deleteMilestone = async (id: string) => {
+    if (demoGuard()) return;
     if (useApi) {
       await deleteMilestoneMutation.mutateAsync(id);
     } else {
@@ -283,6 +297,7 @@ export default function Planning() {
 
   const addTask = async () => {
     if (!newTaskName.trim()) return;
+    if (demoGuard()) return;
     const newTask = {
       name: newTaskName.trim(),
       category: newTaskCategory,
@@ -300,6 +315,7 @@ export default function Planning() {
   };
 
   const deleteTask = async (id: string) => {
+    if (demoGuard()) return;
     if (useApi) {
       await deleteTaskMutation.mutateAsync(id);
     } else {
@@ -308,6 +324,7 @@ export default function Planning() {
   };
 
   const updateTaskStatus = async (id: string, status: Task["status"]) => {
+    if (demoGuard()) return;
     if (useApi) {
       await updateTaskMutation.mutateAsync({ id, status });
     } else {
@@ -316,6 +333,7 @@ export default function Planning() {
   };
 
   const togglePayment = async (id: string) => {
+    if (demoGuard()) return;
     const p = payments.find((p) => p.id === id);
     if (!p) return;
     if (useApi) {
@@ -327,6 +345,7 @@ export default function Planning() {
 
   const addPayment = async () => {
     if (!newPayLabel.trim() || !newPayDate.trim() || !newPayAmount.trim()) return;
+    if (demoGuard()) return;
     const newP = {
       date: newPayDate.trim(),
       label: newPayLabel.trim(),

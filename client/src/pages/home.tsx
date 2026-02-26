@@ -1,11 +1,17 @@
-import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import heroBg from "@/assets/images/hero-bg.png";
 import { Sparkles, Calculator, FileSearch, TrendingDown, Check } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
 
 export default function Home() {
   const [, setLocation] = useLocation();
+  const { enterDemoMode } = useAuth();
+
+  const goToDemo = () => {
+    enterDemoMode();
+    setLocation("/home");
+  };
 
   return (
     <div className="min-h-screen relative flex flex-col bg-background">
@@ -44,11 +50,9 @@ export default function Home() {
               Start Free Budget
             </Button>
           </Link>
-          <Link href="/dashboard">
-            <Button size="lg" variant="outline" className="rounded-full px-8 h-14 text-lg border-border hover:bg-muted w-full sm:w-auto">
-              View Demo Dashboard
-            </Button>
-          </Link>
+          <Button size="lg" variant="outline" onClick={goToDemo} className="rounded-full px-8 h-14 text-lg border-border hover:bg-muted w-full sm:w-auto">
+            View Demo Dashboard
+          </Button>
         </div>
       </main>
 
@@ -127,7 +131,7 @@ export default function Home() {
                 <li className="flex items-center gap-2"><Check className="w-4 h-4 text-green-600" /> Live Dashboard</li>
                 <li className="flex items-center gap-2"><Check className="w-4 h-4 text-green-600" /> Quote Analysis</li>
               </ul>
-              <Button variant="outline" className="w-full rounded-full">Try Demo</Button>
+              <Button variant="outline" className="w-full rounded-full" onClick={goToDemo}>Try Demo</Button>
             </div>
             <div className="bg-primary text-primary-foreground rounded-2xl p-8 flex flex-col relative overflow-hidden shadow-xl border border-primary">
               <div className="absolute top-0 right-0 bg-accent text-accent-foreground text-[10px] font-bold px-3 py-1 rounded-bl-xl uppercase">Pro</div>
