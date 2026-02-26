@@ -45,7 +45,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [hiddenLinks]);
 
   // Desktop right-side chat panel
-  const [chatPanelOpen, setChatPanelOpen] = useState(true);
+  const [chatPanelOpen, setChatPanelOpen] = useState(false);
 
   // Mobile bottom drawer
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
