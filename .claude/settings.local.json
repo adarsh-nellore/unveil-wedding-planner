@@ -9,7 +9,8 @@
       "Bash(gh repo:*)",
       "Bash(git remote:*)",
       "Bash(ssh-keygen:*)",
-      "Bash(gh pr:*)"
+      "Bash(gh pr:*)",
+      "Bash(git:*)"
     ]
   }
 }

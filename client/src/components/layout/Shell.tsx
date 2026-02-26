@@ -287,7 +287,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* ── Main Content ── */}
-      <main className="flex-1 overflow-y-auto relative min-w-0">
+      <main 
+        className={cn(
+          "flex-1 overflow-y-auto relative min-w-0 transition-all duration-200",
+          chatPanelOpen ? "md:mr-72" : "md:mr-10"
+        )}
+      >
         {/* Demo mode top bar (desktop) */}
         {isDemoMode && (
           <div className="hidden md:flex sticky top-0 z-40 bg-background/95 backdrop-blur border-b border-border items-center justify-between px-6 py-2">
