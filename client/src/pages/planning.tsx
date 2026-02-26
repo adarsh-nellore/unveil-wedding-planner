@@ -358,9 +358,9 @@ export default function Planning() {
             <div>
               <div className="flex items-center gap-2 mb-4 opacity-70">
                 <ClipboardList className="w-5 h-5" />
-                <span className="text-sm uppercase tracking-wider font-semibold">Wedding Planning Timeline</span>
+                <span className="text-sm uppercase tracking-wider font-semibold">Milestones</span>
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold font-serif">Alex & Jordan</h1>
+              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}</h1>
               <p className="text-lg opacity-70 mt-2">June 14, 2027</p>
             </div>
             <div className="grid grid-cols-3 gap-6">
@@ -388,7 +388,7 @@ export default function Planning() {
             <section className="space-y-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-2xl font-serif font-bold text-primary flex items-center gap-2">
-                  <CalendarDays className="w-6 h-6 text-accent" /> Milestone Checklist
+                  <CalendarDays className="w-6 h-6 text-accent" /> Milestones
                 </h2>
                 <Badge variant="secondary">
                   {completedMilestones}/{milestones.length} complete

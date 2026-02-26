@@ -49,11 +49,7 @@ const RSVP_ICONS: Record<Guest["rsvp"], React.ReactNode> = {
   pending:   <Clock className="w-3 h-3" />,
 };
 
-const SIDE_LABELS: Record<Guest["side"], string> = {
-  partner1: "Partner 1",
-  partner2: "Partner 2",
-  both: "Both sides",
-};
+// SIDE_LABELS is computed dynamically inside the component using the user's names
 
 function blankGuest(): Guest {
   return {
@@ -74,6 +70,12 @@ export default function Guests() {
   const { user, isDemoMode } = useAuth();
   const useApi = !!user && !isDemoMode;
   const { toast } = useToast();
+
+  const SIDE_LABELS: Record<Guest["side"], string> = {
+    partner1: user?.yourName || "Partner 1",
+    partner2: user?.partnerName || "Partner 2",
+    both: "Both sides",
+  };
 
   // ── Demo mode: localStorage ──────────────────────────────────────────────
 
@@ -169,28 +171,44 @@ export default function Guests() {
 
   const saveGuest = async () => {
     if (!editGuest.name.trim()) return;
-    if (useApi) {
-      if (isEditing) {
-        await updateMutation.mutateAsync(editGuest);
+    try {
+      if (useApi) {
+        if (isEditing) {
+          await updateMutation.mutateAsync(editGuest);
+        } else {
+          const { id: _id, ...data } = editGuest;
+          await createMutation.mutateAsync(data);
+        }
       } else {
-        const { id: _id, ...data } = editGuest;
-        await createMutation.mutateAsync(data);
+        if (isEditing) {
+          persistLocal(localGuests.map((g) => (g.id === editGuest.id ? editGuest : g)));
+        } else {
+          persistLocal([...localGuests, editGuest]);
+        }
       }
-    } else {
-      if (isEditing) {
-        persistLocal(localGuests.map((g) => (g.id === editGuest.id ? editGuest : g)));
-      } else {
-        persistLocal([...localGuests, editGuest]);
-      }
+      setDialogOpen(false);
+    } catch (err) {
+      toast({
+        title: isEditing ? "Failed to update guest" : "Failed to add guest",
+        description: err instanceof Error ? err.message : "An unexpected error occurred",
+        variant: "destructive",
+      });
     }
-    setDialogOpen(false);
   };
 
   const deleteGuest = async (id: string) => {
-    if (useApi) {
-      await deleteMutation.mutateAsync(id);
-    } else {
-      persistLocal(localGuests.filter((g) => g.id !== id));
+    try {
+      if (useApi) {
+        await deleteMutation.mutateAsync(id);
+      } else {
+        persistLocal(localGuests.filter((g) => g.id !== id));
+      }
+    } catch (err) {
+      toast({
+        title: "Failed to delete guest",
+        description: err instanceof Error ? err.message : "An unexpected error occurred",
+        variant: "destructive",
+      });
     }
   };
 
@@ -199,12 +217,20 @@ export default function Guests() {
     const guest = guests.find((g) => g.id === id);
     if (!guest) return;
     const nextRsvp = order[(order.indexOf(guest.rsvp) + 1) % order.length];
-    if (useApi) {
-      await updateMutation.mutateAsync({ ...guest, rsvp: nextRsvp });
-    } else {
-      persistLocal(
-        localGuests.map((g) => (g.id === id ? { ...g, rsvp: nextRsvp } : g))
-      );
+    try {
+      if (useApi) {
+        await updateMutation.mutateAsync({ ...guest, rsvp: nextRsvp });
+      } else {
+        persistLocal(
+          localGuests.map((g) => (g.id === id ? { ...g, rsvp: nextRsvp } : g))
+        );
+      }
+    } catch (err) {
+      toast({
+        title: "Failed to update RSVP",
+        description: err instanceof Error ? err.message : "An unexpected error occurred",
+        variant: "destructive",
+      });
     }
   };
 
@@ -236,17 +262,25 @@ export default function Guests() {
       });
     }
     if (added.length === 0) return;
-    if (useApi) {
-      await Promise.all(added.map((g) => createMutation.mutateAsync(g)));
-    } else {
-      persistLocal([
-        ...localGuests,
-        ...added.map((g) => ({ ...g, id: crypto.randomUUID() })),
-      ]);
+    try {
+      if (useApi) {
+        await Promise.all(added.map((g) => createMutation.mutateAsync(g)));
+      } else {
+        persistLocal([
+          ...localGuests,
+          ...added.map((g) => ({ ...g, id: crypto.randomUUID() })),
+        ]);
+      }
+      setBulkText("");
+      setBulkDialogOpen(false);
+      toast({ title: `Added ${added.length} guest${added.length !== 1 ? "s" : ""}` });
+    } catch (err) {
+      toast({
+        title: "Failed to add guests",
+        description: err instanceof Error ? err.message : "An unexpected error occurred",
+        variant: "destructive",
+      });
     }
-    setBulkText("");
-    setBulkDialogOpen(false);
-    toast({ title: `Added ${added.length} guest${added.length !== 1 ? "s" : ""}` });
   };
 
   const exportToCSV = () => {
@@ -529,9 +563,9 @@ export default function Guests() {
                     onChange={(e) => setEditGuest((g) => ({ ...g, side: e.target.value as Guest["side"] }))}
                     className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
                   >
-                    <option value="both">Both sides</option>
-                    <option value="partner1">Partner 1</option>
-                    <option value="partner2">Partner 2</option>
+                    <option value="both">{SIDE_LABELS.both}</option>
+                    <option value="partner1">{SIDE_LABELS.partner1}</option>
+                    <option value="partner2">{SIDE_LABELS.partner2}</option>
                   </select>
                 </div>
               </div>

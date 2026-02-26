@@ -286,7 +286,7 @@ export default function Dashboard() {
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60 mb-3">Budget Dashboard</p>
                 <div className="flex items-center gap-3 mb-4">
                   <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-serif leading-tight text-white">
-                    You're on track,<br />Alex & Jordan.
+                    You're on track,<br />{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}.
                   </h1>
                   <Button
                     variant="secondary"

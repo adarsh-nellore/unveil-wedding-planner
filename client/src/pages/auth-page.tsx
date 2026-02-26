@@ -17,7 +17,13 @@ const authSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters"),
 });
 
+const registerSchema = authSchema.extend({
+  yourName: z.string().optional(),
+  partnerName: z.string().optional(),
+});
+
 type AuthForm = z.infer<typeof authSchema>;
+type RegisterForm = z.infer<typeof registerSchema>;
 
 function LoginForm() {
   const { loginMutation } = useAuth();
@@ -83,9 +89,9 @@ function RegisterForm() {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<AuthForm>({ resolver: zodResolver(authSchema) });
+  } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
 
-  const onSubmit = (data: AuthForm) => {
+  const onSubmit = (data: RegisterForm) => {
     registerMutation.mutate(data, {
       onSuccess: () => setLocation("/home"),
       onError: (err) =>
@@ -101,6 +107,16 @@ function RegisterForm() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="reg-your-name">Your Name</Label>
+              <Input id="reg-your-name" {...register("yourName")} placeholder="e.g. Alex" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="reg-partner-name">Partner's Name</Label>
+              <Input id="reg-partner-name" {...register("partnerName")} placeholder="e.g. Jordan" />
+            </div>
+          </div>
           <div className="space-y-1">
             <Label htmlFor="reg-username">Username</Label>
             <Input id="reg-username" {...register("username")} autoComplete="username" />

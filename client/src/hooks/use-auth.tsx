@@ -5,6 +5,7 @@ import { apiRequest, getQueryFn, queryClient } from "@/lib/queryClient";
 import { type User } from "@shared/schema";
 
 type AuthCredentials = { username: string; password: string };
+type RegisterCredentials = { username: string; password: string; yourName?: string; partnerName?: string };
 
 type AuthContextType = {
   user: User | null;
@@ -14,7 +15,7 @@ type AuthContextType = {
   exitDemoMode: () => void;
   loginMutation: UseMutationResult<User, Error, AuthCredentials>;
   logoutMutation: UseMutationResult<void, Error, void>;
-  registerMutation: UseMutationResult<User, Error, AuthCredentials>;
+  registerMutation: UseMutationResult<User, Error, RegisterCredentials>;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -49,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const registerMutation = useMutation<User, Error, AuthCredentials>({
+  const registerMutation = useMutation<User, Error, RegisterCredentials>({
     mutationFn: async (credentials) => {
       const res = await apiRequest("POST", "/api/register", credentials);
       return res.json() as Promise<User>;

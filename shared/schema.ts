@@ -9,11 +9,16 @@ export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  yourName: text("your_name").notNull().default(""),
+  partnerName: text("partner_name").notNull().default(""),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
+}).extend({
+  yourName: z.string().optional(),
+  partnerName: z.string().optional(),
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;

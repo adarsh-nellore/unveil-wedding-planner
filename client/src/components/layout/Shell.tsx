@@ -70,7 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     { href: "/dashboard", label: "Budget Dashboard", icon: LayoutDashboard },
     { href: "/builder", label: "Budget Builder", icon: Calculator },
     { href: "/quote-normalizer", label: "Quote Analysis", icon: FileText },
-    { href: "/planning", label: "Milestone Checklist", icon: ClipboardList },
+    { href: "/planning", label: "Milestones", icon: ClipboardList },
     { href: "/vendors", label: "Vendors", icon: Building2 },
     { href: "/guests", label: "Guest List", icon: Users },
     { href: "/notes", label: "Notes", icon: NotebookPen },
@@ -347,7 +347,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* ── Right Chat Panel (desktop) ── */}
       <aside
         className={cn(
-          "hidden md:flex flex-col border-l border-border bg-card transition-all duration-200 shrink-0",
+          "hidden md:flex flex-col border-l border-border bg-card transition-all duration-200 fixed right-0 top-0 bottom-0 z-30",
           chatPanelOpen ? "w-72" : "w-10"
         )}
       >
