@@ -4,6 +4,7 @@ import {
   LayoutDashboard, Calculator, FileText, Sparkles,
   ClipboardList, ChevronLeft, ChevronRight, MessageSquare, Send, X,
   LogOut, ArrowRight, NotebookPen, Users, Building2, Home, Plus,
+  Lightbulb,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { OnboardingTour } from "@/components/OnboardingTour";
+import { generateAIResponse } from "@/lib/ai-helper";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -19,14 +21,6 @@ interface ChatMessage {
   role: "user" | "assistant";
   text: string;
 }
-
-const STUB_RESPONSES = [
-  "AI assistant coming soon — ask anything about your wedding budget and I'll help you plan smarter.",
-  "Great question! Our AI is being trained on thousands of real wedding budgets. Stay tuned for personalized advice.",
-  "I'm a preview of your AI wedding CFO. Full answers coming soon — I'll help you negotiate vendor quotes and spot hidden fees.",
-  "Vendor negotiations can be tricky — soon I'll walk you through how to read contracts and spot hidden fees.",
-  "Budget overruns happen — once fully trained, I'll suggest smart trade-offs based on your priorities.",
-];
 
 // ─── Shell Component ───────────────────────────────────────────────────────────
 
@@ -80,13 +74,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
     const text = (targetInput ?? chatInput).trim();
     if (!text) return;
     const userMsg: ChatMessage = { id: Date.now().toString(), role: "user", text };
+    
+    // Generate context-aware AI response
+    const aiResponse = generateAIResponse({
+      page: location,
+      userQuery: text,
+    });
+    
     const aiMsg: ChatMessage = {
       id: (Date.now() + 1).toString(),
       role: "assistant",
-      text: STUB_RESPONSES[stubIdx % STUB_RESPONSES.length],
+      text: aiResponse,
     };
     setChatMessages((prev) => [...prev, userMsg, aiMsg]);
-    setStubIdx((i) => i + 1);
     setChatInput("");
   };
 

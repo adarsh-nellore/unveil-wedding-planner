@@ -8,6 +8,8 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useLocation } from "wouter";
+import { AITipsCard } from "@/components/AITipsCard";
+import { getSavingsTips, getVendorRecommendations } from "@/lib/ai-helper";
 import {
   Sparkles, MapPin, Users, Star, CheckCircle2,
   Building2, UtensilsCrossed, Camera, Film, Flower2, Shirt, Wand2,

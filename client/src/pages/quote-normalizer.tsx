@@ -20,6 +20,8 @@ import {
   UploadCloud, CheckCircle2, AlertTriangle, Info, X,
   ChevronDown, ChevronUp, Copy, Star, FileText, Mail, Plus,
 } from "lucide-react";
+import { AITipsCard } from "@/components/AITipsCard";
+import { getVendorRecommendations } from "@/lib/ai-helper";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

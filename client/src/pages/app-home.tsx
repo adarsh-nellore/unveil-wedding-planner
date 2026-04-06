@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
+import { AITipsCard } from "@/components/AITipsCard";
+import { getSavingsTips, getVendorRecommendations } from "@/lib/ai-helper";
 
 // ─── Demo data ────────────────────────────────────────────────────────────────
 
@@ -61,6 +63,8 @@ const QUICK_ACTIONS = [
   { href: "/notes", label: "Notes", icon: NotebookPen },
   { href: "/builder", label: "Budget Builder", icon: Calculator },
 ];
+
+const AI_TIPS = getSavingsTips();
 
 const MOODS = [
   { value: "excited", label: "Excited" },
@@ -295,6 +299,13 @@ export default function AppHome() {
             })}
           </div>
         </section>
+
+        {/* ── AI Tips ── */}
+        <AITipsCard
+          title="💡 Money-Saving Tips"
+          tips={AI_TIPS}
+          variant="full"
+        />
 
         {/* ── Budget Overview ── */}
         <section className="bg-card border border-border rounded-2xl p-6 space-y-5">
