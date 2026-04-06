@@ -10,7 +10,8 @@
       "Bash(git remote:*)",
       "Bash(ssh-keygen:*)",
       "Bash(gh pr:*)",
-      "Bash(git:*)"
+      "Bash(git:*)",
+      "Bash(bun add:*)"
     ]
   }
 }

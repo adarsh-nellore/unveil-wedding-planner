@@ -4,7 +4,6 @@ import {
   LayoutDashboard, Calculator, FileText, Sparkles,
   ClipboardList, ChevronLeft, ChevronRight, MessageSquare, Send, X,
   LogOut, ArrowRight, NotebookPen, Users, Building2, Home, Plus,
-  Lightbulb,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +11,6 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { OnboardingTour } from "@/components/OnboardingTour";
-import { generateAIResponse } from "@/lib/ai-helper";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -48,11 +46,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
     {
       id: "welcome",
       role: "assistant",
-      text: "Hi! I'm your WedAgent AI assistant. Ask me anything about your wedding budget, vendor negotiations, or planning timeline. (Full AI coming soon!)",
+      text: "Hi! I'm your WedAgent AI assistant. Ask me anything about your wedding budget, vendor negotiations, or planning timeline.",
     },
   ]);
   const [chatInput, setChatInput] = useState("");
-  const [stubIdx, setStubIdx] = useState(0);
+  const [isStreaming, setIsStreaming] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,24 +68,73 @@ export function Shell({ children }: { children: React.ReactNode }) {
     { href: "/notes", label: "Notes", icon: NotebookPen },
   ];
 
-  const sendMessage = (targetInput?: string) => {
+  const sendMessage = async (targetInput?: string) => {
     const text = (targetInput ?? chatInput).trim();
-    if (!text) return;
+    if (!text || isStreaming) return;
+
     const userMsg: ChatMessage = { id: Date.now().toString(), role: "user", text };
-    
-    // Generate context-aware AI response
-    const aiResponse = generateAIResponse({
-      page: location,
-      userQuery: text,
-    });
-    
-    const aiMsg: ChatMessage = {
-      id: (Date.now() + 1).toString(),
-      role: "assistant",
-      text: aiResponse,
-    };
+    const aiMsgId = (Date.now() + 1).toString();
+    const aiMsg: ChatMessage = { id: aiMsgId, role: "assistant", text: "" };
+
     setChatMessages((prev) => [...prev, userMsg, aiMsg]);
     setChatInput("");
+    setIsStreaming(true);
+
+    try {
+      const history = [...chatMessages, userMsg].map((m) => ({
+        role: m.role,
+        content: m.text,
+      }));
+
+      const response = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history, page: location }),
+      });
+
+      if (!response.ok || !response.body) {
+        setChatMessages((prev) =>
+          prev.map((m) =>
+            m.id === aiMsgId
+              ? { ...m, text: "Sorry, I couldn't connect to the AI right now. Please try again." }
+              : m
+          )
+        );
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        for (const line of chunk.split("\n")) {
+          if (!line.startsWith("data: ")) continue;
+          const data = line.slice(6).trim();
+          if (data === "[DONE]") break;
+          try {
+            const { text: delta } = JSON.parse(data) as { text: string };
+            setChatMessages((prev) =>
+              prev.map((m) =>
+                m.id === aiMsgId ? { ...m, text: m.text + delta } : m
+              )
+            );
+          } catch { /* skip malformed chunks */ }
+        }
+      }
+    } catch {
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          m.id === aiMsgId
+            ? { ...m, text: "Sorry, something went wrong. Please try again." }
+            : m
+        )
+      );
+    } finally {
+      setIsStreaming(false);
+    }
   };
 
   // ── Chat UI (reused in panel & drawer) ──────────────────────────────────────
@@ -106,7 +153,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 : "bg-muted text-foreground rounded-bl-sm border border-border"
             )}
           >
-            {msg.text}
+            {msg.text === "" && isStreaming ? (
+              <span className="flex gap-1 items-center py-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:0ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
+              </span>
+            ) : (
+              msg.text
+            )}
           </div>
         </div>
       ))}
@@ -121,16 +176,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
           placeholder="Ask about your wedding..."
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") onSend(); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !isStreaming) onSend(); }}
           className="flex-1 text-sm h-9"
+          disabled={isStreaming}
         />
-        <Button size="icon" onClick={onSend} className="rounded-full shrink-0 h-9 w-9">
+        <Button size="icon" onClick={onSend} className="rounded-full shrink-0 h-9 w-9" disabled={isStreaming}>
           <Send className="w-3.5 h-3.5" />
         </Button>
       </div>
-      <p className="text-[10px] text-muted-foreground text-center mt-2 uppercase tracking-wider">
-        AI responses are stubs — full AI coming soon
-      </p>
     </div>
   );
 

@@ -20,8 +20,6 @@ import {
   UploadCloud, CheckCircle2, AlertTriangle, Info, X,
   ChevronDown, ChevronUp, Copy, Star, FileText, Mail, Plus,
 } from "lucide-react";
-import { AITipsCard } from "@/components/AITipsCard";
-import { getVendorRecommendations } from "@/lib/ai-helper";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -42,8 +40,10 @@ interface NormalizedQuote {
 
 interface CompareSlot {
   vendorName: string;
+  category: string;
   file: File | null;
   fileName: string;
+  quoteText: string;
   status: "empty" | "ready" | "analyzing" | "done";
   result: NormalizedQuote | null;
 }
@@ -71,39 +71,60 @@ const VENDOR_CATEGORIES = [
   "Transportation", "Officiant", "Cake & Desserts", "Other",
 ];
 
-// ─── Mock helpers ─────────────────────────────────────────────────────────────
+// ─── AI helpers ───────────────────────────────────────────────────────────────
 
-function mockAnalyze(vendorName: string, fileName: string): NormalizedQuote {
-  const base = 24000 + Math.floor(Math.random() * 12000);
-  const adminFee = Math.round(base * 0.22);
-  const tax = Math.round(base * 0.08875);
-  const rental = 1000 + Math.floor(Math.random() * 1000);
+async function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      // Strip the data URL prefix ("data:...;base64,")
+      resolve(result.split(",")[1] ?? "");
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function analyzeQuoteWithAI(
+  quoteText: string,
+  vendorName: string,
+  category: string,
+  file?: File | null,
+): Promise<NormalizedQuote> {
+  let fileData: { base64: string; mimeType: string; fileName: string } | undefined;
+  if (file) {
+    fileData = {
+      base64: await fileToBase64(file),
+      mimeType: file.type || "application/octet-stream",
+      fileName: file.name,
+    };
+  }
+
+  const response = await fetch("/api/ai/analyze-quote", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ quoteText, vendorName, category, fileData }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ message: "Analysis failed" }));
+    throw new Error((err as { message?: string }).message || "Analysis failed");
+  }
+  const data = await response.json() as {
+    originalTotal: number;
+    adjustedTotal: number;
+    hiddenFees: HiddenFee[];
+    summary?: string;
+  };
   return {
     id: Math.random().toString(36).slice(2),
     vendorName: vendorName || "Unknown Vendor",
-    fileName,
-    originalTotal: base,
-    adjustedTotal: base + adminFee + tax + rental,
-    hiddenFees: [
-      { name: "22% Administrative Fee", amount: adminFee, severity: "warning" },
-      { name: "Local Sales Tax (8.875%)", amount: tax, severity: "warning" },
-      { name: "Required Equipment Rental", amount: rental, severity: "info" },
-    ],
+    fileName: file?.name ?? (quoteText ? "Pasted quote" : "Unknown"),
+    originalTotal: data.originalTotal,
+    adjustedTotal: data.adjustedTotal,
+    hiddenFees: data.hiddenFees,
   };
 }
-
-const SINGLE_MOCK: NormalizedQuote = {
-  id: "single-demo",
-  vendorName: "Grand Ballroom Events",
-  fileName: "Caterer_Proposal_V2.pdf",
-  originalTotal: 28000,
-  adjustedTotal: 37300,
-  hiddenFees: [
-    { name: "22% Administrative Fee", amount: 6160, severity: "warning" },
-    { name: "Local Sales Tax (8.875%)", amount: 3031, severity: "warning" },
-    { name: "Required Kitchen Tent Rental", amount: 1500, severity: "info" },
-  ],
-};
 
 // ─── Email template generators ────────────────────────────────────────────────
 
@@ -369,13 +390,11 @@ function CompareUploadSlot({
   label,
   optional,
   onChange,
-  onFileUpload,
 }: {
   slot: CompareSlot;
   label: string;
   optional?: boolean;
   onChange: (updates: Partial<CompareSlot>) => void;
-  onFileUpload: (file: File | null) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -386,14 +405,17 @@ function CompareUploadSlot({
     done: "border-green-400/50 bg-green-50/30",
   };
 
+  const disabled = slot.status === "analyzing" || slot.status === "done";
+
+  const computeReady = (vendorName: string, quoteText: string, file: File | null) =>
+    vendorName.trim() && (quoteText.trim() || !!file);
+
   return (
     <div className={`rounded-xl border-2 p-4 space-y-3 transition-all ${borderClass[slot.status]}`}>
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold text-primary">{label}</span>
         <div className="flex items-center gap-2">
-          {optional && (
-            <Badge variant="outline" className="text-xs">Optional</Badge>
-          )}
+          {optional && <Badge variant="outline" className="text-xs">Optional</Badge>}
           {slot.status === "analyzing" && (
             <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           )}
@@ -403,23 +425,38 @@ function CompareUploadSlot({
 
       <Input
         className="h-9 text-sm"
-        placeholder="Vendor name"
+        placeholder="Vendor name (e.g. Grand Ballroom)"
         value={slot.vendorName}
-        onChange={(e) => onChange({ vendorName: e.target.value })}
-        disabled={slot.status === "analyzing" || slot.status === "done"}
+        onChange={(e) => {
+          const vendorName = e.target.value;
+          onChange({ vendorName, status: computeReady(vendorName, slot.quoteText, slot.file) ? "ready" : "empty" });
+        }}
+        disabled={disabled}
       />
 
-      {slot.fileName ? (
+      <select
+        value={slot.category}
+        onChange={(e) => onChange({ category: e.target.value })}
+        disabled={disabled}
+        className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+      >
+        {VENDOR_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+
+      {/* File upload */}
+      {slot.file ? (
         <div className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2 border border-border">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-xs min-w-0">
             <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-            <span className="truncate max-w-[120px]">{slot.fileName}</span>
+            <span className="truncate">{slot.file.name}</span>
           </div>
-          {slot.status !== "analyzing" && slot.status !== "done" && (
+          {!disabled && (
             <button
               type="button"
-              onClick={() => onFileUpload(null)}
-              className="text-muted-foreground hover:text-foreground ml-2"
+              onClick={() => {
+                onChange({ file: null, fileName: "", status: computeReady(slot.vendorName, slot.quoteText, null) ? "ready" : "empty" });
+              }}
+              className="text-muted-foreground hover:text-foreground ml-2 shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -429,10 +466,10 @@ function CompareUploadSlot({
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          disabled={slot.status === "analyzing" || slot.status === "done"}
-          className="w-full flex flex-col items-center gap-2 justify-center border border-dashed border-border rounded-lg py-6 px-3 text-xs text-muted-foreground hover:border-primary/50 hover:text-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          disabled={disabled}
+          className="w-full flex items-center justify-center gap-2 border border-dashed border-border rounded-lg py-2.5 px-3 text-xs text-muted-foreground hover:border-primary/50 hover:text-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <UploadCloud className="w-6 h-6" />
+          <UploadCloud className="w-4 h-4 shrink-0" />
           Upload PDF, JPG, or PNG
         </button>
       )}
@@ -444,9 +481,21 @@ function CompareUploadSlot({
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0] ?? null;
-          onFileUpload(file);
+          onChange({ file, fileName: file?.name ?? "", status: computeReady(slot.vendorName, slot.quoteText, file) ? "ready" : "empty" });
           e.target.value = "";
         }}
+      />
+
+      {/* Text paste — optional if file uploaded */}
+      <Textarea
+        placeholder={slot.file ? "Optional: paste additional context or notes..." : "Paste the quote text here — pricing, fees, package details..."}
+        value={slot.quoteText}
+        onChange={(e) => {
+          const quoteText = e.target.value;
+          onChange({ quoteText, status: computeReady(slot.vendorName, quoteText, slot.file) ? "ready" : "empty" });
+        }}
+        disabled={disabled}
+        className="text-sm resize-none h-24"
       />
     </div>
   );
@@ -865,17 +914,23 @@ function OutreachTemplatesPanel() {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
+const emptySlot = (): CompareSlot => ({
+  vendorName: "", category: "Venue", file: null, fileName: "", quoteText: "", status: "empty", result: null,
+});
+
 export default function QuoteNormalizer() {
   // Single mode
+  const singleFileRef = useRef<HTMLInputElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [singleResult, setSingleResult] = useState<NormalizedQuote | null>(null);
+  const [singleVendorName, setSingleVendorName] = useState("");
+  const [singleCategory, setSingleCategory] = useState("Venue");
+  const [singleQuoteText, setSingleQuoteText] = useState("");
+  const [singleFile, setSingleFile] = useState<File | null>(null);
 
   // Compare mode
-  const [compareSlots, setCompareSlots] = useState<CompareSlot[]>([
-    { vendorName: "", file: null, fileName: "", status: "empty", result: null },
-    { vendorName: "", file: null, fileName: "", status: "empty", result: null },
-    { vendorName: "", file: null, fileName: "", status: "empty", result: null },
-  ]);
+  const [compareSlots, setCompareSlots] = useState<CompareSlot[]>([emptySlot(), emptySlot(), emptySlot()]);
   const [compareAnalyzing, setCompareAnalyzing] = useState(false);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
 
@@ -900,41 +955,37 @@ export default function QuoteNormalizer() {
     setCompareSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, ...updates } : s)));
   };
 
-  const handleCompareFileUpload = (idx: number, file: File | null) => {
-    updateCompareSlot(idx, {
-      file,
-      fileName: file?.name ?? "",
-      status: file ? "ready" : "empty",
-      result: null,
-    });
-  };
+  const handleAnalyzeAll = async () => {
+    const readySlots = compareSlots.filter((s) => s.status === "ready");
+    if (readySlots.length < 2) return;
 
-  const handleAnalyzeAll = () => {
-    const snapshot = compareSlots.map((s) => ({
-      vendorName: s.vendorName,
-      fileName: s.fileName,
-      shouldAnalyze: s.status === "ready" && !!s.fileName,
-    }));
-    const readyCount = snapshot.filter((s) => s.shouldAnalyze).length;
-    if (readyCount < 2) return;
+    // Snapshot slots before setting them to "analyzing"
+    const snapshot = [...compareSlots];
 
     setCompareAnalyzing(true);
     setCompareSlots((prev) =>
-      prev.map((s) => (s.status === "ready" && s.fileName ? { ...s, status: "analyzing" as const } : s))
+      prev.map((s) => (s.status === "ready" ? { ...s, status: "analyzing" as const } : s))
     );
 
-    setTimeout(() => {
-      let idx = 0;
-      setCompareSlots((prev) =>
-        prev.map((s) => {
-          if (s.status !== "analyzing") return s;
-          const snap = snapshot[idx++];
-          const result = mockAnalyze(snap.vendorName, snap.fileName);
-          return { ...s, status: "done" as const, result };
-        })
-      );
-      setCompareAnalyzing(false);
-    }, 3000);
+    const results = await Promise.allSettled(
+      snapshot.map((s) =>
+        s.status === "ready"
+          ? analyzeQuoteWithAI(s.quoteText, s.vendorName, s.category, s.file)
+          : Promise.resolve(null)
+      )
+    );
+
+    setCompareSlots((prev) =>
+      prev.map((s, i) => {
+        if (s.status !== "analyzing") return s;
+        const outcome = results[i];
+        if (outcome.status === "fulfilled" && outcome.value) {
+          return { ...s, status: "done" as const, result: outcome.value };
+        }
+        return { ...s, status: "empty" as const };
+      })
+    );
+    setCompareAnalyzing(false);
   };
 
   const doneSlots = compareSlots.filter((s) => s.status === "done" && s.result !== null);
@@ -945,7 +996,7 @@ export default function QuoteNormalizer() {
         )
       : null;
 
-  const readyCount = compareSlots.filter((s) => s.status === "ready" && s.fileName).length;
+  const readyCount = compareSlots.filter((s) => s.status === "ready").length;
 
   return (
     <Shell>
@@ -1005,56 +1056,134 @@ export default function QuoteNormalizer() {
           {/* ── Single Quote Tab ── */}
           <TabsContent value="single" className="space-y-8">
             {!singleResult ? (
-              <Card className="border-dashed border-2 border-border bg-card/50 overflow-hidden relative">
+              <Card className="border-border bg-card overflow-hidden relative">
                 {analyzing && (
-                  <div className="absolute inset-0 bg-background/50 backdrop-blur-sm z-10" />
-                )}
-                <CardContent className="flex flex-col items-center justify-center py-32 text-center relative z-20">
-                  {analyzing ? (
-                    <div className="space-y-6 animate-in fade-in zoom-in duration-300 bg-card p-8 rounded-2xl shadow-xl border border-border">
-                      <div className="w-16 h-16 border-4 border-accent border-t-primary rounded-full animate-spin mx-auto" />
-                      <div>
-                        <div className="text-2xl font-bold font-serif text-primary">
-                          Analyzing proposal...
-                        </div>
-                        <p className="text-muted-foreground mt-2">
-                          Extracting line items, calculating hidden taxes, checking overtime clauses...
-                        </p>
-                      </div>
+                  <div className="absolute inset-0 bg-background/60 backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-4">
+                    <div className="w-12 h-12 border-4 border-accent border-t-primary rounded-full animate-spin" />
+                    <div className="text-center">
+                      <div className="text-lg font-bold font-serif text-primary">Analyzing proposal...</div>
+                      <p className="text-sm text-muted-foreground mt-1">Extracting line items, spotting hidden fees...</p>
                     </div>
-                  ) : (
-                    <div className="space-y-6 max-w-md mx-auto">
-                      <div className="w-24 h-24 bg-primary/5 rounded-full flex items-center justify-center mx-auto ring-8 ring-primary/5">
-                        <UploadCloud className="w-10 h-10 text-accent" />
-                      </div>
-                      <h3 className="text-2xl font-serif font-bold text-primary">Drop Proposal Here</h3>
-                      <p className="text-muted-foreground leading-relaxed">
-                        Drag and drop a PDF, screenshot, or paste a link. Our AI normalizes the pricing structure instantly.
-                      </p>
-                      <Button
-                        size="lg"
-                        className="w-full h-14 text-lg rounded-full shadow-lg hover:shadow-xl transition-all"
-                        onClick={() => {
-                          setAnalyzing(true);
-                          setTimeout(() => {
-                            setAnalyzing(false);
-                            setSingleResult(SINGLE_MOCK);
-                          }, 2500);
-                        }}
+                  </div>
+                )}
+                <CardContent className="p-6 space-y-5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <Label className="text-sm">Vendor Name</Label>
+                      <Input
+                        placeholder="e.g. Grand Ballroom Events"
+                        value={singleVendorName}
+                        onChange={(e) => setSingleVendorName(e.target.value)}
+                        className="h-10"
+                        disabled={analyzing}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-sm">Vendor Category</Label>
+                      <select
+                        value={singleCategory}
+                        onChange={(e) => setSingleCategory(e.target.value)}
+                        disabled={analyzing}
+                        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                       >
-                        Select File
-                      </Button>
-                      <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">
-                        Supports PDF, JPG, PNG
-                      </p>
+                        {VENDOR_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* File upload */}
+                  <div className="space-y-1.5">
+                    <Label className="text-sm">Upload Quote File</Label>
+                    {singleFile ? (
+                      <div className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2.5 border border-border">
+                        <div className="flex items-center gap-2 text-sm min-w-0">
+                          <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
+                          <span className="truncate">{singleFile.name}</span>
+                          <span className="text-xs text-muted-foreground shrink-0">
+                            ({(singleFile.size / 1024).toFixed(0)} KB)
+                          </span>
+                        </div>
+                        {!analyzing && (
+                          <button
+                            type="button"
+                            onClick={() => setSingleFile(null)}
+                            className="text-muted-foreground hover:text-foreground ml-2 shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => singleFileRef.current?.click()}
+                        disabled={analyzing}
+                        className="w-full flex items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg py-4 text-sm text-muted-foreground hover:border-primary/50 hover:text-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <UploadCloud className="w-5 h-5 shrink-0" />
+                        Upload PDF, JPG, or PNG
+                      </button>
+                    )}
+                    <input
+                      ref={singleFileRef}
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      className="hidden"
+                      onChange={(e) => { setSingleFile(e.target.files?.[0] ?? null); e.target.value = ""; }}
+                    />
+                  </div>
+
+                  {/* Text paste — optional if file is provided */}
+                  <div className="space-y-1.5">
+                    <Label className="text-sm">
+                      {singleFile ? "Additional Context" : "Quote Text"}
+                      {singleFile && <span className="text-muted-foreground font-normal ml-1">(optional)</span>}
+                    </Label>
+                    <Textarea
+                      placeholder={
+                        singleFile
+                          ? "Optional: paste extra notes, fine print, or context to supplement the file..."
+                          : "Paste the vendor's quote, pricing proposal, or email here. Include all line items, package descriptions, and any fine print..."
+                      }
+                      value={singleQuoteText}
+                      onChange={(e) => setSingleQuoteText(e.target.value)}
+                      className="min-h-[140px] text-sm resize-none"
+                      disabled={analyzing}
+                    />
+                  </div>
+
+                  {analyzeError && (
+                    <div className="flex items-start gap-2 text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2 border border-destructive/20">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      {analyzeError}
                     </div>
                   )}
+
+                  <Button
+                    size="lg"
+                    className="w-full rounded-full shadow-md"
+                    disabled={analyzing || !singleVendorName.trim() || (!singleFile && !singleQuoteText.trim())}
+                    onClick={async () => {
+                      setAnalyzing(true);
+                      setAnalyzeError(null);
+                      try {
+                        const result = await analyzeQuoteWithAI(singleQuoteText, singleVendorName, singleCategory, singleFile);
+                        setSingleResult(result);
+                      } catch (err) {
+                        setAnalyzeError(err instanceof Error ? err.message : "Analysis failed. Please try again.");
+                      } finally {
+                        setAnalyzing(false);
+                      }
+                    }}
+                  >
+                    Analyze Quote
+                  </Button>
                 </CardContent>
               </Card>
             ) : (
               <SingleQuoteResult
                 quote={singleResult}
-                onReset={() => setSingleResult(null)}
+                onReset={() => { setSingleResult(null); setSingleQuoteText(""); setSingleVendorName(""); setSingleFile(null); }}
                 onSave={() => saveToLibrary(singleResult)}
                 onDraftEmail={() => openDraftEmail(singleResult)}
                 isSaved={!!savedQuotes.find((q) => q.id === singleResult.id)}
@@ -1072,7 +1201,6 @@ export default function QuoteNormalizer() {
                   label={`Quote ${String.fromCharCode(65 + idx)}`}
                   optional={idx === 2}
                   onChange={(updates) => updateCompareSlot(idx, updates)}
-                  onFileUpload={(file) => handleCompareFileUpload(idx, file)}
                 />
               ))}
             </div>

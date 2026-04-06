@@ -18,7 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { AITipsCard } from "@/components/AITipsCard";
-import { getSavingsTips, getVendorRecommendations } from "@/lib/ai-helper";
+import { getSavingsTips } from "@/lib/ai-helper";
 
 // ─── Demo data ────────────────────────────────────────────────────────────────
 
