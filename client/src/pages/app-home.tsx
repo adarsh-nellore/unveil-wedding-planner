@@ -140,11 +140,9 @@ export default function AppHome() {
               </p>
             </div>
             <Link href={FOCUS_OF_WEEK.href}>
-              <a>
-                <Button size="sm" className="rounded-full gap-1.5 shrink-0 whitespace-nowrap">
-                  {FOCUS_OF_WEEK.action} <ArrowRight className="w-3.5 h-3.5" />
-                </Button>
-              </a>
+              <Button size="sm" className="rounded-full gap-1.5 shrink-0 whitespace-nowrap">
+                {FOCUS_OF_WEEK.action} <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
             </Link>
           </div>
         </section>
@@ -220,10 +218,8 @@ export default function AppHome() {
           <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-serif font-bold text-xl text-primary">Upcoming Tasks</h2>
-              <Link href="/planning">
-                <a className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
-                  View all <ArrowRight className="w-3 h-3" />
-                </a>
+              <Link href="/planning" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
+                View all <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
             <div className="space-y-2">
@@ -255,10 +251,8 @@ export default function AppHome() {
           <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-serif font-bold text-xl text-primary">Upcoming Payments</h2>
-              <Link href="/dashboard">
-                <a className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
-                  View all <ArrowRight className="w-3 h-3" />
-                </a>
+              <Link href="/dashboard" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
+                View all <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
             <div className="divide-y divide-border/50">
@@ -289,11 +283,9 @@ export default function AppHome() {
             {QUICK_ACTIONS.map((action) => {
               const Icon = action.icon;
               return (
-                <Link key={action.href} href={action.href}>
-                  <a className="flex items-center gap-3 p-4 rounded-xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all group">
-                    <Icon className="w-4 h-4 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
-                    <span className="text-sm font-medium leading-tight">{action.label}</span>
-                  </a>
+                <Link key={action.href} href={action.href} className="flex items-center gap-3 p-4 rounded-xl border border-border bg-card hover:border-primary/30 hover:bg-primary/5 transition-all group">
+                  <Icon className="w-4 h-4 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
+                  <span className="text-sm font-medium leading-tight">{action.label}</span>
                 </Link>
               );
             })}
@@ -311,10 +303,8 @@ export default function AppHome() {
         <section className="bg-card border border-border rounded-2xl p-6 space-y-5">
           <div className="flex items-center justify-between">
             <h2 className="font-serif font-bold text-xl text-primary">Budget Overview</h2>
-            <Link href="/dashboard">
-              <a className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
-                Full view <ArrowRight className="w-3 h-3" />
-              </a>
+            <Link href="/dashboard" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
+              Full view <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
           <div className="space-y-4">

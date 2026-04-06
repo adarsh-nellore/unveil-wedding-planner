@@ -148,13 +148,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
       >
         {/* Logo */}
         <div className={cn("p-4 flex items-center", collapsed ? "justify-center" : "px-5")}>
-          <Link href="/">
-            <a className="flex items-center gap-2 text-primary">
-              <Sparkles className="w-5 h-5 text-accent shrink-0" />
-              {!collapsed && (
-                <span className="font-serif text-xl font-bold tracking-tight">WedAgent</span>
-              )}
-            </a>
+          <Link href="/" className="flex items-center gap-2 text-primary">
+            <Sparkles className="w-5 h-5 text-accent shrink-0" />
+            {!collapsed && (
+              <span className="font-serif text-xl font-bold tracking-tight">WedAgent</span>
+            )}
           </Link>
         </div>
 
@@ -167,20 +165,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
               const Icon = link.icon;
               return (
                 <div key={link.href} className="relative group/nav">
-                  <Link href={link.href}>
-                    <a
-                      className={cn(
-                        "flex items-center rounded-md transition-colors",
-                        collapsed ? "justify-center px-2 py-3" : "gap-3 px-3 py-2 pr-7",
-                        active
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )}
-                      title={collapsed ? link.label : undefined}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      {!collapsed && <span className="font-medium text-sm">{link.label}</span>}
-                    </a>
+                  <Link
+                    href={link.href}
+                    className={cn(
+                      "flex items-center rounded-md transition-colors",
+                      collapsed ? "justify-center px-2 py-3" : "gap-3 px-3 py-2 pr-7",
+                      active
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    )}
+                    title={collapsed ? link.label : undefined}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {!collapsed && <span className="font-medium text-sm">{link.label}</span>}
                   </Link>
                   {!collapsed && (
                     <button
@@ -235,18 +232,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {!collapsed && (
                 <p className="text-xs text-muted-foreground px-1">Viewing demo</p>
               )}
-              <Link href="/auth">
-                <a
-                  onClick={exitDemoMode}
-                  className={cn(
-                    "flex items-center gap-2 text-xs font-medium text-primary hover:text-primary/80 transition-colors w-full",
-                    collapsed ? "justify-center" : ""
-                  )}
-                  title="Get Started"
-                >
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                  {!collapsed && <span>Get Started</span>}
-                </a>
+              <Link
+                href="/auth"
+                onClick={exitDemoMode}
+                className={cn(
+                  "flex items-center gap-2 text-xs font-medium text-primary hover:text-primary/80 transition-colors w-full",
+                  collapsed ? "justify-center" : ""
+                )}
+                title="Get Started"
+              >
+                <ArrowRight className="w-4 h-4 shrink-0" />
+                {!collapsed && <span>Get Started</span>}
               </Link>
             </>
           ) : (
@@ -299,30 +295,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-muted-foreground">
               <span className="font-medium text-foreground">Demo mode</span> — explore the app freely
             </p>
-            <Link href="/auth">
-              <a onClick={exitDemoMode}>
-                <Button size="sm" className="rounded-full px-5 gap-1.5">
-                  Get Started <ArrowRight className="w-3.5 h-3.5" />
-                </Button>
-              </a>
+            <Link href="/auth" onClick={exitDemoMode}>
+              <Button size="sm" className="rounded-full px-5 gap-1.5">
+                Get Started <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
             </Link>
           </div>
         )}
 
         {/* Mobile header */}
         <div className="md:hidden p-4 border-b border-border bg-card flex justify-between items-center">
-          <Link href="/">
-            <a className="flex items-center gap-2 font-serif text-xl font-bold tracking-tight text-primary">
-              <Sparkles className="w-5 h-5 text-accent" />
-              WedAgent
-            </a>
+          <Link href="/" className="flex items-center gap-2 font-serif text-xl font-bold tracking-tight text-primary">
+            <Sparkles className="w-5 h-5 text-accent" />
+            WedAgent
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
             {isDemoMode ? (
-              <Link href="/auth">
-                <a onClick={exitDemoMode} className="flex items-center gap-1 font-medium text-primary">
-                  Get Started <ArrowRight className="w-3.5 h-3.5" />
-                </a>
+              <Link href="/auth" onClick={exitDemoMode} className="flex items-center gap-1 font-medium text-primary">
+                Get Started <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             ) : (
               <>

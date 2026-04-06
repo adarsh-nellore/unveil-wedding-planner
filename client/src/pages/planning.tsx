@@ -677,8 +677,7 @@ export default function Planning() {
               <h2 className="text-xl font-serif font-bold text-primary flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-accent" /> Vendors
               </h2>
-              <Link href="/vendors">
-                <a className="block bg-card border border-border rounded-2xl p-5 hover:border-primary/40 hover:bg-primary/5 transition-all group">
+              <Link href="/vendors" className="block bg-card border border-border rounded-2xl p-5 hover:border-primary/40 hover:bg-primary/5 transition-all group">
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-semibold text-foreground">Vendor Management</p>
@@ -688,7 +687,6 @@ export default function Planning() {
                     </div>
                     <ArrowRight className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0 ml-4" />
                   </div>
-                </a>
               </Link>
             </section>
 
