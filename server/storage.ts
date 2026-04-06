@@ -1,5 +1,8 @@
-import { randomUUID } from "crypto";
+import { eq, and } from "drizzle-orm";
+import { db } from "./db";
 import {
+  users, guests, vendors, notes, milestones, planningTasks, payments,
+  budget, budgetCategories, budgetItems,
   type User, type InsertUser,
   type Guest, type InsertGuest,
   type Vendor, type InsertVendor,
@@ -77,91 +80,77 @@ export interface IStorage {
   deleteBudgetItem(id: string, userId: string): Promise<boolean>;
 }
 
-// ── MemStorage ────────────────────────────────────────────────────────────────
+// ── DatabaseStorage ───────────────────────────────────────────────────────────
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User> = new Map();
-  private guests: Map<string, Guest> = new Map();
-  private vendors: Map<string, Vendor> = new Map();
-  private notes: Map<string, Note> = new Map();
-  private milestones: Map<string, Milestone> = new Map();
-  private planningTasks: Map<string, PlanningTask> = new Map();
-  private payments: Map<string, Payment> = new Map();
-  private budgets: Map<string, Budget> = new Map(); // keyed by userId
-  private budgetCategories: Map<string, BudgetCategory> = new Map();
-  private budgetItems: Map<string, BudgetItem> = new Map();
+export class DatabaseStorage implements IStorage {
 
   // ── Users ──────────────────────────────────────────────────────────────────
 
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find((u) => u.username === username);
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { yourName: "", partnerName: "", ...insertUser, id };
-    this.users.set(id, user);
+  async createUser(data: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values({
+      username: data.username,
+      password: data.password,
+      yourName: data.yourName ?? "",
+      partnerName: data.partnerName ?? "",
+    }).returning();
     return user;
   }
 
   // ── Guests ─────────────────────────────────────────────────────────────────
 
   async getGuests(userId: string): Promise<Guest[]> {
-    return Array.from(this.guests.values())
-      .filter((g) => g.userId === userId)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return db.select().from(guests).where(eq(guests.userId, userId));
   }
 
   async createGuest(userId: string, data: InsertGuest): Promise<Guest> {
-    const id = randomUUID();
-    const guest: Guest = {
-      id,
+    const [guest] = await db.insert(guests).values({
+      ...data,
       userId,
-      name: data.name,
       plusOne: data.plusOne ?? false,
       rsvp: data.rsvp ?? "pending",
       dietary: data.dietary ?? "",
       table: data.table ?? "",
       side: data.side ?? "both",
       notes: data.notes ?? "",
-      createdAt: new Date(),
-    };
-    this.guests.set(id, guest);
+    }).returning();
     return guest;
   }
 
   async updateGuest(id: string, userId: string, data: Partial<InsertGuest>): Promise<Guest | undefined> {
-    const guest = this.guests.get(id);
-    if (!guest || guest.userId !== userId) return undefined;
-    const updated = { ...guest, ...data };
-    this.guests.set(id, updated);
-    return updated;
+    const [guest] = await db.update(guests)
+      .set(data)
+      .where(and(eq(guests.id, id), eq(guests.userId, userId)))
+      .returning();
+    return guest;
   }
 
   async deleteGuest(id: string, userId: string): Promise<boolean> {
-    const guest = this.guests.get(id);
-    if (!guest || guest.userId !== userId) return false;
-    return this.guests.delete(id);
+    const result = await db.delete(guests)
+      .where(and(eq(guests.id, id), eq(guests.userId, userId)))
+      .returning({ id: guests.id });
+    return result.length > 0;
   }
 
   // ── Vendors ────────────────────────────────────────────────────────────────
 
   async getVendors(userId: string): Promise<Vendor[]> {
-    return Array.from(this.vendors.values())
-      .filter((v) => v.userId === userId)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return db.select().from(vendors).where(eq(vendors.userId, userId));
   }
 
   async createVendor(userId: string, data: InsertVendor): Promise<Vendor> {
-    const id = randomUUID();
-    const vendor: Vendor = {
-      id,
+    const [vendor] = await db.insert(vendors).values({
+      ...data,
       userId,
-      category: data.category,
       vendorName: data.vendorName ?? "",
       contactName: data.contactName ?? "",
       email: data.email ?? "",
@@ -172,292 +161,277 @@ export class MemStorage implements IStorage {
       finalAmount: data.finalAmount ?? "",
       finalDue: data.finalDue ?? "",
       notes: data.notes ?? "",
-      createdAt: new Date(),
-    };
-    this.vendors.set(id, vendor);
+    }).returning();
     return vendor;
   }
 
   async updateVendor(id: string, userId: string, data: Partial<InsertVendor>): Promise<Vendor | undefined> {
-    const vendor = this.vendors.get(id);
-    if (!vendor || vendor.userId !== userId) return undefined;
-    const updated = { ...vendor, ...data };
-    this.vendors.set(id, updated);
-    return updated;
+    const [vendor] = await db.update(vendors)
+      .set(data)
+      .where(and(eq(vendors.id, id), eq(vendors.userId, userId)))
+      .returning();
+    return vendor;
   }
 
   async deleteVendor(id: string, userId: string): Promise<boolean> {
-    const vendor = this.vendors.get(id);
-    if (!vendor || vendor.userId !== userId) return false;
-    return this.vendors.delete(id);
+    const result = await db.delete(vendors)
+      .where(and(eq(vendors.id, id), eq(vendors.userId, userId)))
+      .returning({ id: vendors.id });
+    return result.length > 0;
   }
 
   // ── Notes ──────────────────────────────────────────────────────────────────
 
   async getNotes(userId: string): Promise<Note[]> {
-    return Array.from(this.notes.values())
-      .filter((n) => n.userId === userId)
-      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    return db.select().from(notes).where(eq(notes.userId, userId));
   }
 
   async createNote(userId: string, data: InsertNote): Promise<Note> {
-    const id = randomUUID();
     const now = new Date();
-    const note: Note = {
-      id,
+    const [note] = await db.insert(notes).values({
+      ...data,
       userId,
       title: data.title ?? "",
       content: data.content ?? "",
       tags: data.tags ?? [],
       createdAt: now,
       updatedAt: now,
-    };
-    this.notes.set(id, note);
+    }).returning();
     return note;
   }
 
   async updateNote(id: string, userId: string, data: Partial<InsertNote> & { updatedAt?: Date }): Promise<Note | undefined> {
-    const note = this.notes.get(id);
-    if (!note || note.userId !== userId) return undefined;
-    const updated: Note = {
-      ...note,
-      ...data,
-      updatedAt: data.updatedAt ?? new Date(),
-    };
-    this.notes.set(id, updated);
-    return updated;
+    const [note] = await db.update(notes)
+      .set({ ...data, updatedAt: data.updatedAt ?? new Date() })
+      .where(and(eq(notes.id, id), eq(notes.userId, userId)))
+      .returning();
+    return note;
   }
 
   async deleteNote(id: string, userId: string): Promise<boolean> {
-    const note = this.notes.get(id);
-    if (!note || note.userId !== userId) return false;
-    return this.notes.delete(id);
+    const result = await db.delete(notes)
+      .where(and(eq(notes.id, id), eq(notes.userId, userId)))
+      .returning({ id: notes.id });
+    return result.length > 0;
   }
 
   // ── Milestones ─────────────────────────────────────────────────────────────
 
   async getMilestones(userId: string): Promise<Milestone[]> {
-    return Array.from(this.milestones.values())
-      .filter((m) => m.userId === userId)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+    return db.select().from(milestones).where(eq(milestones.userId, userId));
   }
 
   async createMilestone(userId: string, data: InsertMilestone): Promise<Milestone> {
-    const id = randomUUID();
-    const milestone: Milestone = {
-      id,
+    const [milestone] = await db.insert(milestones).values({
+      ...data,
       userId,
-      label: data.label,
-      timeframe: data.timeframe,
       done: data.done ?? false,
       targetDate: data.targetDate ?? null,
       sortOrder: data.sortOrder ?? 0,
-    };
-    this.milestones.set(id, milestone);
+    }).returning();
     return milestone;
   }
 
   async createMilestones(userId: string, items: InsertMilestone[]): Promise<Milestone[]> {
-    return Promise.all(items.map((m) => this.createMilestone(userId, m)));
+    if (items.length === 0) return [];
+    return db.insert(milestones).values(
+      items.map((m) => ({
+        ...m,
+        userId,
+        done: m.done ?? false,
+        targetDate: m.targetDate ?? null,
+        sortOrder: m.sortOrder ?? 0,
+      }))
+    ).returning();
   }
 
   async updateMilestone(id: string, userId: string, data: Partial<InsertMilestone>): Promise<Milestone | undefined> {
-    const milestone = this.milestones.get(id);
-    if (!milestone || milestone.userId !== userId) return undefined;
-    const updated = { ...milestone, ...data };
-    this.milestones.set(id, updated);
-    return updated;
+    const [milestone] = await db.update(milestones)
+      .set(data)
+      .where(and(eq(milestones.id, id), eq(milestones.userId, userId)))
+      .returning();
+    return milestone;
   }
 
   async deleteMilestone(id: string, userId: string): Promise<boolean> {
-    const milestone = this.milestones.get(id);
-    if (!milestone || milestone.userId !== userId) return false;
-    return this.milestones.delete(id);
+    const result = await db.delete(milestones)
+      .where(and(eq(milestones.id, id), eq(milestones.userId, userId)))
+      .returning({ id: milestones.id });
+    return result.length > 0;
   }
 
   // ── Planning Tasks ─────────────────────────────────────────────────────────
 
   async getPlanningTasks(userId: string): Promise<PlanningTask[]> {
-    return Array.from(this.planningTasks.values())
-      .filter((t) => t.userId === userId)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return db.select().from(planningTasks).where(eq(planningTasks.userId, userId));
   }
 
   async createPlanningTask(userId: string, data: InsertPlanningTask): Promise<PlanningTask> {
-    const id = randomUUID();
-    const task: PlanningTask = {
-      id,
+    const [task] = await db.insert(planningTasks).values({
+      ...data,
       userId,
-      name: data.name,
       category: data.category ?? "General",
       dueDate: data.dueDate ?? "",
       assignee: data.assignee ?? "self",
       status: data.status ?? "not_started",
-      createdAt: new Date(),
-    };
-    this.planningTasks.set(id, task);
+    }).returning();
     return task;
   }
 
   async updatePlanningTask(id: string, userId: string, data: Partial<InsertPlanningTask>): Promise<PlanningTask | undefined> {
-    const task = this.planningTasks.get(id);
-    if (!task || task.userId !== userId) return undefined;
-    const updated = { ...task, ...data };
-    this.planningTasks.set(id, updated);
-    return updated;
+    const [task] = await db.update(planningTasks)
+      .set(data)
+      .where(and(eq(planningTasks.id, id), eq(planningTasks.userId, userId)))
+      .returning();
+    return task;
   }
 
   async deletePlanningTask(id: string, userId: string): Promise<boolean> {
-    const task = this.planningTasks.get(id);
-    if (!task || task.userId !== userId) return false;
-    return this.planningTasks.delete(id);
+    const result = await db.delete(planningTasks)
+      .where(and(eq(planningTasks.id, id), eq(planningTasks.userId, userId)))
+      .returning({ id: planningTasks.id });
+    return result.length > 0;
   }
 
   // ── Payments ───────────────────────────────────────────────────────────────
 
   async getPayments(userId: string): Promise<Payment[]> {
-    return Array.from(this.payments.values())
-      .filter((p) => p.userId === userId)
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime());
+    return db.select().from(payments).where(eq(payments.userId, userId));
   }
 
   async createPayment(userId: string, data: InsertPayment): Promise<Payment> {
-    const id = randomUUID();
-    const payment: Payment = {
-      id,
+    const [payment] = await db.insert(payments).values({
+      ...data,
       userId,
-      date: data.date,
-      label: data.label,
-      amount: data.amount,
       paid: data.paid ?? false,
       sortOrder: data.sortOrder ?? 0,
-      createdAt: new Date(),
-    };
-    this.payments.set(id, payment);
+    }).returning();
     return payment;
   }
 
   async createPayments(userId: string, items: InsertPayment[]): Promise<Payment[]> {
-    return Promise.all(items.map((p) => this.createPayment(userId, p)));
+    if (items.length === 0) return [];
+    return db.insert(payments).values(
+      items.map((p) => ({
+        ...p,
+        userId,
+        paid: p.paid ?? false,
+        sortOrder: p.sortOrder ?? 0,
+      }))
+    ).returning();
   }
 
   async updatePayment(id: string, userId: string, data: Partial<InsertPayment>): Promise<Payment | undefined> {
-    const payment = this.payments.get(id);
-    if (!payment || payment.userId !== userId) return undefined;
-    const updated = { ...payment, ...data };
-    this.payments.set(id, updated);
-    return updated;
+    const [payment] = await db.update(payments)
+      .set(data)
+      .where(and(eq(payments.id, id), eq(payments.userId, userId)))
+      .returning();
+    return payment;
   }
 
   async deletePayment(id: string, userId: string): Promise<boolean> {
-    const payment = this.payments.get(id);
-    if (!payment || payment.userId !== userId) return false;
-    return this.payments.delete(id);
+    const result = await db.delete(payments)
+      .where(and(eq(payments.id, id), eq(payments.userId, userId)))
+      .returning({ id: payments.id });
+    return result.length > 0;
   }
 
   // ── Budget ─────────────────────────────────────────────────────────────────
 
   async getBudget(userId: string): Promise<Budget | undefined> {
-    return this.budgets.get(userId);
+    const [b] = await db.select().from(budget).where(eq(budget.userId, userId));
+    return b;
   }
 
   async upsertBudget(userId: string, totalBudget: number): Promise<Budget> {
-    const existing = this.budgets.get(userId);
-    const b: Budget = {
-      id: existing?.id ?? randomUUID(),
-      userId,
-      totalBudget,
-      updatedAt: new Date(),
-    };
-    this.budgets.set(userId, b);
+    const [b] = await db.insert(budget)
+      .values({ userId, totalBudget, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: budget.userId,
+        set: { totalBudget, updatedAt: new Date() },
+      })
+      .returning();
     return b;
   }
 
   // ── Budget Categories ──────────────────────────────────────────────────────
 
   async getBudgetCategories(userId: string): Promise<BudgetCategory[]> {
-    return Array.from(this.budgetCategories.values())
-      .filter((c) => c.userId === userId)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+    return db.select().from(budgetCategories).where(eq(budgetCategories.userId, userId));
   }
 
   async createBudgetCategory(userId: string, data: InsertBudgetCategory): Promise<BudgetCategory> {
-    const id = randomUUID();
-    const cat: BudgetCategory = {
-      id,
+    const [cat] = await db.insert(budgetCategories).values({
+      ...data,
       userId,
-      name: data.name,
       target: data.target ?? 0,
       sortOrder: data.sortOrder ?? 0,
-    };
-    this.budgetCategories.set(id, cat);
+    }).returning();
     return cat;
   }
 
   async createBudgetCategories(userId: string, items: InsertBudgetCategory[]): Promise<BudgetCategory[]> {
-    return Promise.all(items.map((c) => this.createBudgetCategory(userId, c)));
+    if (items.length === 0) return [];
+    return db.insert(budgetCategories).values(
+      items.map((c) => ({
+        ...c,
+        userId,
+        target: c.target ?? 0,
+        sortOrder: c.sortOrder ?? 0,
+      }))
+    ).returning();
   }
 
   async updateBudgetCategory(id: string, userId: string, data: Partial<InsertBudgetCategory>): Promise<BudgetCategory | undefined> {
-    const cat = this.budgetCategories.get(id);
-    if (!cat || cat.userId !== userId) return undefined;
-    const updated = { ...cat, ...data };
-    this.budgetCategories.set(id, updated);
-    return updated;
+    const [cat] = await db.update(budgetCategories)
+      .set(data)
+      .where(and(eq(budgetCategories.id, id), eq(budgetCategories.userId, userId)))
+      .returning();
+    return cat;
   }
 
   async deleteBudgetCategory(id: string, userId: string): Promise<boolean> {
-    const cat = this.budgetCategories.get(id);
-    if (!cat || cat.userId !== userId) return false;
-    // Also delete associated items
-    for (const [itemId, item] of Array.from(this.budgetItems.entries())) {
-      if (item.categoryId === id) this.budgetItems.delete(itemId);
-    }
-    return this.budgetCategories.delete(id);
+    const result = await db.delete(budgetCategories)
+      .where(and(eq(budgetCategories.id, id), eq(budgetCategories.userId, userId)))
+      .returning({ id: budgetCategories.id });
+    return result.length > 0;
   }
 
   // ── Budget Items ───────────────────────────────────────────────────────────
 
   async getBudgetItems(userId: string): Promise<BudgetItem[]> {
-    return Array.from(this.budgetItems.values())
-      .filter((i) => i.userId === userId)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return db.select().from(budgetItems).where(eq(budgetItems.userId, userId));
   }
 
   async getBudgetItemsByCategory(categoryId: string, userId: string): Promise<BudgetItem[]> {
-    return Array.from(this.budgetItems.values())
-      .filter((i) => i.categoryId === categoryId && i.userId === userId)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return db.select().from(budgetItems)
+      .where(and(eq(budgetItems.categoryId, categoryId), eq(budgetItems.userId, userId)));
   }
 
   async createBudgetItem(userId: string, data: InsertBudgetItem): Promise<BudgetItem> {
-    const id = randomUUID();
-    const item: BudgetItem = {
-      id,
-      categoryId: data.categoryId,
+    const [item] = await db.insert(budgetItems).values({
+      ...data,
       userId,
-      name: data.name,
       cost: data.cost ?? 0,
       paid: data.paid ?? false,
-      createdAt: new Date(),
-    };
-    this.budgetItems.set(id, item);
+    }).returning();
     return item;
   }
 
   async updateBudgetItem(id: string, userId: string, data: Partial<InsertBudgetItem>): Promise<BudgetItem | undefined> {
-    const item = this.budgetItems.get(id);
-    if (!item || item.userId !== userId) return undefined;
-    const updated = { ...item, ...data };
-    this.budgetItems.set(id, updated);
-    return updated;
+    const [item] = await db.update(budgetItems)
+      .set(data)
+      .where(and(eq(budgetItems.id, id), eq(budgetItems.userId, userId)))
+      .returning();
+    return item;
   }
 
   async deleteBudgetItem(id: string, userId: string): Promise<boolean> {
-    const item = this.budgetItems.get(id);
-    if (!item || item.userId !== userId) return false;
-    return this.budgetItems.delete(id);
+    const result = await db.delete(budgetItems)
+      .where(and(eq(budgetItems.id, id), eq(budgetItems.userId, userId)))
+      .returning({ id: budgetItems.id });
+    return result.length > 0;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
