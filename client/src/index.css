@@ -35,32 +35,32 @@
 
 :root {
   --background: 40 20% 98%; /* Warm off-white */
-  --foreground: 218 50% 22%; /* Rich medium navy */
+  --foreground: 218 35% 28%; /* Dark blue-grey — grounded, readable */
   
   --card: 0 0% 100%;
-  --card-foreground: 218 50% 22%;
+  --card-foreground: 218 35% 28%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 218 50% 22%;
+  --popover-foreground: 218 35% 28%;
   
-  --primary: 218 52% 38%; /* Medium-rich blue — matches reference image */
+  --primary: 215 45% 46%; /* Medium blue — buttons & actions */
   --primary-foreground: 0 0% 100%;
   
-  --secondary: 213 30% 90%;
-  --secondary-foreground: 218 50% 28%;
+  --secondary: 213 25% 92%;
+  --secondary-foreground: 218 35% 30%;
   
-  --muted: 213 22% 93%;
-  --muted-foreground: 218 28% 48%;
+  --muted: 213 18% 94%;
+  --muted-foreground: 215 20% 50%;
   
-  --accent: 213 32% 80%; /* Soft muted periwinkle — matches blob in reference */
-  --accent-foreground: 218 55% 22%;
+  --accent: 213 28% 87%; /* Very light periwinkle — icon tints, blobs */
+  --accent-foreground: 218 38% 25%;
   
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 213 22% 87%;
-  --input: 213 22% 87%;
-  --ring: 218 52% 38%;
+  --border: 213 18% 90%;
+  --input: 213 18% 90%;
+  --ring: 215 45% 46%;
   
   --radius: 0.75rem;
 }
