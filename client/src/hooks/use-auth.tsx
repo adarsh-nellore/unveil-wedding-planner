@@ -71,10 +71,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  const demoUser: User = {
+    id: "demo",
+    username: "demo",
+    password: "",
+    yourName: "Meera",
+    partnerName: "Leo",
+  };
+
   return (
     <AuthContext.Provider
       value={{
-        user: user ?? null,
+        user: isDemoMode ? demoUser : (user ?? null),
         isLoading,
         isDemoMode,
         enterDemoMode,
