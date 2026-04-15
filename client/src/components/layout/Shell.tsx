@@ -201,11 +201,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
       >
         {/* Logo */}
         <div className={cn("p-4 flex items-center", collapsed ? "justify-center" : "px-5")}>
-          <Link href="/" className="flex items-center gap-2 text-primary">
-            <Sparkles className="w-5 h-5 text-accent shrink-0" />
-            {!collapsed && (
-              <span style={{ fontFamily: "'Caveat', cursive" }} className="text-xl font-bold">Unveil</span>
-            )}
+          <Link href="/" className="flex items-center text-primary">
+            <span style={{ fontFamily: "'Caveat', cursive" }} className={collapsed ? "text-lg font-bold" : "text-xl font-bold"}>
+              {collapsed ? "U" : "Unveil"}
+            </span>
           </Link>
         </div>
 
@@ -358,9 +357,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         {/* Mobile header */}
         <div className="md:hidden p-4 border-b border-border bg-card flex justify-between items-center">
-          <Link href="/" className="flex items-center gap-2 text-xl font-bold text-primary">
-            <Sparkles className="w-5 h-5 text-accent" />
-            <span style={{ fontFamily: "'Caveat', cursive" }}>Unveil</span>
+          <Link href="/" className="text-xl font-bold text-primary" style={{ fontFamily: "'Caveat', cursive" }}>
+            Unveil
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
             {isDemoMode ? (
