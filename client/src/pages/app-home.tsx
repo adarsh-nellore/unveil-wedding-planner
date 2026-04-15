@@ -134,7 +134,7 @@ export default function AppHome() {
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Focus of the Week</p>
-              <h2 className="text-xl font-serif font-bold text-primary">{FOCUS_OF_WEEK.title}</h2>
+              <h2 className="text-xl font-serif font-bold text-foreground">{FOCUS_OF_WEEK.title}</h2>
               <p className="text-sm text-muted-foreground leading-relaxed max-w-xl">
                 {FOCUS_OF_WEEK.description}
               </p>
@@ -151,7 +151,7 @@ export default function AppHome() {
         <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-muted-foreground" />
-            <h2 className="font-serif font-bold text-lg text-primary">How are you feeling today?</h2>
+            <h2 className="font-serif font-bold text-lg text-foreground">How are you feeling today?</h2>
           </div>
 
           {feelingSubmitted ? (
@@ -217,7 +217,7 @@ export default function AppHome() {
           {/* Upcoming Tasks */}
           <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-serif font-bold text-xl text-primary">Upcoming Tasks</h2>
+              <h2 className="font-serif font-bold text-xl text-foreground">Upcoming Tasks</h2>
               <Link href="/planning" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
                 View all <ArrowRight className="w-3 h-3" />
               </Link>
@@ -250,7 +250,7 @@ export default function AppHome() {
           {/* Upcoming Payments */}
           <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-serif font-bold text-xl text-primary">Upcoming Payments</h2>
+              <h2 className="font-serif font-bold text-xl text-foreground">Upcoming Payments</h2>
               <Link href="/dashboard" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
                 View all <ArrowRight className="w-3 h-3" />
               </Link>
@@ -278,7 +278,7 @@ export default function AppHome() {
 
         {/* ── Quick Access ── */}
         <section className="space-y-4">
-          <h2 className="font-serif font-bold text-xl text-primary">Quick Access</h2>
+          <h2 className="font-serif font-bold text-xl text-foreground">Quick Access</h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {QUICK_ACTIONS.map((action) => {
               const Icon = action.icon;
@@ -302,7 +302,7 @@ export default function AppHome() {
         {/* ── Budget Overview ── */}
         <section className="bg-card border border-border rounded-2xl p-6 space-y-5">
           <div className="flex items-center justify-between">
-            <h2 className="font-serif font-bold text-xl text-primary">Budget Overview</h2>
+            <h2 className="font-serif font-bold text-xl text-foreground">Budget Overview</h2>
             <Link href="/dashboard" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors">
               Full view <ArrowRight className="w-3 h-3" />
             </Link>

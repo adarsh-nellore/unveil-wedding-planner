@@ -35,13 +35,13 @@
 
 :root {
   --background: 40 20% 98%; /* Warm off-white */
-  --foreground: 218 35% 28%; /* Dark blue-grey — grounded, readable */
+  --foreground: 220 6% 20%; /* Dark neutral gray — headings & body */
   
   --card: 0 0% 100%;
-  --card-foreground: 218 35% 28%;
+  --card-foreground: 220 6% 20%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 218 35% 28%;
+  --popover-foreground: 220 6% 20%;
   
   --primary: 215 45% 46%; /* Medium blue — buttons & actions */
   --primary-foreground: 0 0% 100%;

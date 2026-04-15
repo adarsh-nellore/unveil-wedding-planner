@@ -386,7 +386,7 @@ export default function Dashboard() {
           <div className="lg:col-span-2 space-y-12">
             <div className="space-y-6">
               <div className="flex justify-between items-center px-2">
-                <h2 className="text-2xl font-serif font-bold text-primary tracking-tight">Budget Categories</h2>
+                <h2 className="text-2xl font-serif font-bold text-foreground tracking-tight">Budget Categories</h2>
                 <Badge variant="secondary" className="bg-secondary text-secondary-foreground text-[10px] uppercase tracking-widest px-3 py-1 font-bold">
                   5 Categories Total
                 </Badge>
@@ -407,7 +407,7 @@ export default function Dashboard() {
                         <div className="flex-1">
                           <div className="flex justify-between mb-3 items-end">
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-xl font-serif text-primary">{cat.name}</span>
+                              <span className="font-bold text-xl font-serif text-foreground">{cat.name}</span>
                               {expandedCats.includes(cat.name)
                                 ? <ChevronUp className="w-4 h-4 text-primary/50" />
                                 : <ChevronDown className="w-4 h-4 text-primary/50" />
@@ -475,7 +475,7 @@ export default function Dashboard() {
                             <div className="space-y-3">
                               {cat.items.map((item, idx) => (
                                 <div key={idx} className="flex items-center justify-between bg-card py-4 px-5 rounded-xl border border-border text-sm shadow-sm group hover:border-primary/30 transition-colors">
-                                  <div className="font-bold text-primary">{item.name}</div>
+                                  <div className="font-bold text-foreground">{item.name}</div>
                                   <div className="flex items-center gap-6">
                                     <div className="font-extrabold text-primary">${item.cost.toLocaleString()}</div>
                                     <div className="w-20 flex justify-end">
@@ -513,25 +513,25 @@ export default function Dashboard() {
 
             {/* Budget Snapshot Section - Moved down and full tone */}
             <div className="pt-10 border-t border-border">
-              <h2 className="text-2xl font-serif font-bold text-primary mb-6 px-2 tracking-tight">Budget Snapshot</h2>
+              <h2 className="text-2xl font-serif font-bold text-foreground mb-6 px-2 tracking-tight">Budget Snapshot</h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                 <div className="space-y-4 p-8 rounded-3xl bg-white border border-border shadow-md">
                   <p className="text-[10px] opacity-60 uppercase tracking-widest font-extrabold text-primary">Total Invested</p>
-                  <p className="text-4xl font-bold font-serif text-primary">${totalInvested.toLocaleString()}</p>
+                  <p className="text-4xl font-bold font-serif text-foreground">${totalInvested.toLocaleString()}</p>
                   <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
                     <div className="h-full bg-primary" style={{ width: `${Math.min(100, Math.round((totalInvested / overallBudget[0]) * 100))}%` }} />
                   </div>
                 </div>
                 <div className="space-y-4 p-8 rounded-3xl bg-white border border-border shadow-md">
                   <p className="text-[10px] opacity-60 uppercase tracking-widest font-extrabold text-primary">Remaining</p>
-                  <p className="text-4xl font-bold font-serif text-primary">${Math.max(0, overallBudget[0] - totalInvested).toLocaleString()}</p>
+                  <p className="text-4xl font-bold font-serif text-foreground">${Math.max(0, overallBudget[0] - totalInvested).toLocaleString()}</p>
                   <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
                     <div className="h-full bg-accent" style={{ width: `${Math.min(100, 100 - Math.round((totalInvested / overallBudget[0]) * 100))}%` }} />
                   </div>
                 </div>
                 <div className="space-y-4 p-8 rounded-3xl bg-white border border-border shadow-md">
                   <p className="text-[10px] opacity-60 uppercase tracking-widest font-extrabold text-primary">Contingency</p>
-                  <p className="text-4xl font-bold font-serif text-primary">$6,500</p>
+                  <p className="text-4xl font-bold font-serif text-foreground">$6,500</p>
                   <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
                     <div className="h-full bg-primary/40" style={{ width: '10%' }} />
                   </div>
@@ -548,7 +548,7 @@ export default function Dashboard() {
                 <Sparkles className="w-8 h-8 text-accent" />
               </div>
               <CardHeader className="pb-4 pt-10">
-                <CardTitle className="flex items-center justify-between text-primary font-serif text-2xl">
+                <CardTitle className="flex items-center justify-between text-foreground font-serif text-2xl">
                   <span>Trade-Offs</span>
                   <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
@@ -583,7 +583,7 @@ export default function Dashboard() {
                       {visibleTradeoffs.map((t) => (
                         <div key={t.id} className="p-5 bg-secondary/50 rounded-2xl border border-border space-y-3 group hover:border-accent transition-all shadow-sm">
                           <div className="flex justify-between items-start">
-                            <div className="font-bold text-base text-primary">{t.title}</div>
+                            <div className="font-bold text-base text-foreground">{t.title}</div>
                             <div className="flex items-center gap-2">
                               <Badge className="bg-primary text-primary-foreground text-[10px] font-bold py-1 px-3 shadow-sm">{t.saving}</Badge>
                               <button
@@ -605,7 +605,7 @@ export default function Dashboard() {
 
             {/* Payment Timeline */}
             <div className="bg-secondary p-8 rounded-3xl border border-border space-y-6 shadow-md">
-              <h3 className="font-serif font-bold text-2xl text-primary tracking-tight">Payment Timeline</h3>
+              <h3 className="font-serif font-bold text-2xl text-foreground tracking-tight">Payment Timeline</h3>
               <div className="space-y-8 pt-4 relative">
                 <div className="absolute left-1.5 top-8 bottom-8 w-[2px] bg-primary/20" />
                 {[
@@ -617,7 +617,7 @@ export default function Dashboard() {
                     <div className="w-3.5 h-3.5 rounded-full bg-primary mt-1.5 ring-4 ring-primary/10 shadow-sm" />
                     <div className="space-y-1">
                       <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-[0.2em]">{p.date}</p>
-                      <p className="text-base font-bold text-primary leading-tight">{p.label}</p>
+                      <p className="text-base font-bold text-foreground leading-tight">{p.label}</p>
                       <p className="text-sm text-primary font-extrabold opacity-70">{p.amount}</p>
                     </div>
                   </div>

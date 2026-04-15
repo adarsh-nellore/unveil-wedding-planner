@@ -406,7 +406,7 @@ export default function Planning() {
             {/* ── Section 1: Milestones ── */}
             <section className="space-y-6">
               <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-serif font-bold text-primary flex items-center gap-2">
+                <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
                   <CalendarDays className="w-6 h-6 text-accent" /> Milestones
                 </h2>
                 <Badge variant="secondary">
@@ -557,7 +557,7 @@ export default function Planning() {
 
             {/* ── Section 2: Tasks ── */}
             <section className="space-y-5">
-              <h2 className="text-2xl font-serif font-bold text-primary flex items-center gap-2">
+              <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
                 <ClipboardList className="w-6 h-6 text-accent" /> Tasks
               </h2>
 
@@ -674,7 +674,7 @@ export default function Planning() {
 
             {/* ── Section 3: Vendor Management Link ── */}
             <section className="space-y-5">
-              <h2 className="text-xl font-serif font-bold text-primary flex items-center gap-2">
+              <h2 className="text-xl font-serif font-bold text-foreground flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-accent" /> Vendors
               </h2>
               <Link href="/vendors" className="block bg-card border border-border rounded-2xl p-5 hover:border-primary/40 hover:bg-primary/5 transition-all group">
@@ -692,7 +692,7 @@ export default function Planning() {
 
             {/* ── Section 4: Payment Timeline ── */}
             <section className="space-y-5">
-              <h2 className="text-xl font-serif font-bold text-primary flex items-center gap-2">
+              <h2 className="text-xl font-serif font-bold text-foreground flex items-center gap-2">
                 <Users className="w-5 h-5 text-accent" /> Payment Timeline
               </h2>
 
