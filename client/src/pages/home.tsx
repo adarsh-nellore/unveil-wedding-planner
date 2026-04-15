@@ -20,7 +20,7 @@ export default function Home() {
       <header className="w-full px-8 py-5 flex justify-between items-center">
         <div
           className="text-3xl font-bold text-primary"
-          style={{ fontFamily: "'Dancing Script', cursive" }}
+          style={{ fontFamily: "'Caveat', cursive" }}
         >
           Unveil
         </div>
@@ -239,7 +239,7 @@ export default function Home() {
 
       {/* ── Footer ── */}
       <footer className="border-t border-border py-8 text-center text-sm text-muted-foreground">
-        <span style={{ fontFamily: "'Dancing Script', cursive" }} className="text-lg font-bold text-primary mr-2">
+        <span style={{ fontFamily: "'Caveat', cursive" }} className="text-lg font-bold text-primary mr-2">
           Unveil
         </span>
         © {new Date().getFullYear()} · Making wedding budgets stress-free.

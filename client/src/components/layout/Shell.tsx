@@ -204,7 +204,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/" className="flex items-center gap-2 text-primary">
             <Sparkles className="w-5 h-5 text-accent shrink-0" />
             {!collapsed && (
-              <span style={{ fontFamily: "'Dancing Script', cursive" }} className="text-xl font-bold">Unveil</span>
+              <span style={{ fontFamily: "'Caveat', cursive" }} className="text-xl font-bold">Unveil</span>
             )}
           </Link>
         </div>
@@ -360,7 +360,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="md:hidden p-4 border-b border-border bg-card flex justify-between items-center">
           <Link href="/" className="flex items-center gap-2 text-xl font-bold text-primary">
             <Sparkles className="w-5 h-5 text-accent" />
-            <span style={{ fontFamily: "'Dancing Script', cursive" }}>Unveil</span>
+            <span style={{ fontFamily: "'Caveat', cursive" }}>Unveil</span>
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
             {isDemoMode ? (
@@ -408,7 +408,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <Sparkles className="w-3.5 h-3.5 text-primary-foreground" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-primary leading-tight" style={{ fontFamily: "'Dancing Script', cursive" }}>Unveil AI</p>
+                  <p className="text-sm font-semibold text-primary leading-tight" style={{ fontFamily: "'Caveat', cursive" }}>Unveil AI</p>
                   <p className="text-[10px] text-muted-foreground">Your planning assistant</p>
                 </div>
               </div>
@@ -449,7 +449,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <Sparkles className="w-4 h-4 text-primary-foreground" />
               </div>
               <div>
-                <DrawerTitle className="text-base" style={{ fontFamily: "'Dancing Script', cursive" }}>Unveil AI</DrawerTitle>
+                <DrawerTitle className="text-base" style={{ fontFamily: "'Caveat', cursive" }}>Unveil AI</DrawerTitle>
                 <p className="text-xs text-muted-foreground">Your wedding planning assistant</p>
               </div>
             </div>

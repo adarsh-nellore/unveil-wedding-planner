@@ -162,7 +162,7 @@ export default function AuthPage() {
       <div className="w-full max-w-md">
         <div className="flex items-center justify-center gap-2 mb-8">
           <Sparkles className="w-6 h-6 text-accent" />
-          <span style={{ fontFamily: "'Dancing Script', cursive" }} className="text-3xl font-bold text-primary">
+          <span style={{ fontFamily: "'Caveat', cursive" }} className="text-3xl font-bold text-primary">
             Unveil
           </span>
         </div>
