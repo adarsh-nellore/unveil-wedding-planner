@@ -184,13 +184,13 @@ export default function Home() {
               <p className="text-sm text-muted-foreground mb-8 italic">No credit card required</p>
               <ul className="space-y-3 mb-8 text-sm text-muted-foreground flex-1">
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-primary" /> Budget Builder
+                  <Check className="w-4 h-4 text-emerald-600" /> Budget Builder
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-primary" /> Live Dashboard
+                  <Check className="w-4 h-4 text-emerald-600" /> Live Dashboard
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-primary" /> Quote Analysis
+                  <Check className="w-4 h-4 text-emerald-600" /> Quote Analysis
                 </li>
               </ul>
               <Button

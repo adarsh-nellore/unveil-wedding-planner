@@ -297,6 +297,12 @@ export default function Dashboard() {
             <div className="flex-1 space-y-6">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60 mb-3">Budget Dashboard</p>
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="inline-flex items-center gap-1.5 bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+                    On Track
+                  </span>
+                </div>
                 <div className="flex items-center gap-3 mb-4">
                   <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-serif leading-tight text-white">
                     You're on track,<br />{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}.
@@ -393,7 +399,7 @@ export default function Dashboard() {
                   const editVal = catEditVal[cat.name];
 
                   return (
-                    <div key={cat.name} className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm transition-all hover:shadow-md hover:border-primary/20">
+                    <div key={cat.name} className={`rounded-2xl border overflow-hidden shadow-sm transition-all hover:shadow-md ${cat.status === "on_target" ? "bg-emerald-50/60 border-emerald-200 hover:border-emerald-300" : "bg-card border-border hover:border-primary/20"}`}>
                       <div
                         className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer"
                         onClick={() => toggleCat(cat.name)}
@@ -458,7 +464,7 @@ export default function Dashboard() {
                               <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-tighter block">Remaining</span>
                             </div>
                           )}
-                          {cat.status === "on_target" && <span className="text-xs font-bold text-primary/60 uppercase tracking-widest">On Plan</span>}
+                          {cat.status === "on_target" && <span className="text-xs font-bold text-emerald-600 uppercase tracking-widest">On Plan</span>}
                           {cat.status === "pending" && <span className="text-xs text-muted-foreground italic uppercase tracking-widest">Awaiting Quotes</span>}
                         </div>
                       </div>

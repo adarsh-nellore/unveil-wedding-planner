@@ -117,9 +117,9 @@ export default function AppHome() {
                 <span className="text-lg">{daysUntil} days to go · June 14, 2027</span>
               </div>
             </div>
-            <div className="bg-white/10 border border-white/20 rounded-2xl px-6 py-4 backdrop-blur-sm">
+            <div className="bg-emerald-400/20 border border-emerald-300/40 rounded-2xl px-6 py-4 backdrop-blur-sm">
               <div className="flex items-center gap-2 mb-1">
-                <Sparkles className="w-4 h-4 text-muted-foreground" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0" />
                 <span className="text-sm font-semibold opacity-90">You're on track!</span>
               </div>
               <p className="text-xs opacity-70 leading-relaxed max-w-[200px]">
