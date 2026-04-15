@@ -30,36 +30,37 @@
   
   --font-sans: 'Plus Jakarta Sans', sans-serif;
   --font-serif: 'Playfair Display', serif;
+  --font-cursive: 'Dancing Script', cursive;
 }
 
 :root {
   --background: 40 20% 98%; /* Warm off-white */
-  --foreground: 160 20% 15%; /* Deep slate */
+  --foreground: 218 44% 18%; /* Deep navy */
   
   --card: 0 0% 100%;
-  --card-foreground: 160 20% 15%;
+  --card-foreground: 218 44% 18%;
   
   --popover: 0 0% 100%;
-  --popover-foreground: 160 20% 15%;
+  --popover-foreground: 218 44% 18%;
   
-  --primary: 160 20% 20%; /* Deep slate/green */
-  --primary-foreground: 40 20% 98%;
+  --primary: 218 44% 26%; /* Deep navy blue */
+  --primary-foreground: 0 0% 100%;
   
-  --secondary: 40 15% 90%;
-  --secondary-foreground: 160 20% 20%;
+  --secondary: 210 30% 88%;
+  --secondary-foreground: 218 44% 20%;
   
-  --muted: 40 10% 92%;
-  --muted-foreground: 160 10% 40%;
+  --muted: 210 20% 93%;
+  --muted-foreground: 218 20% 42%;
   
-  --accent: 40 40% 85%; /* Champagne hint */
-  --accent-foreground: 160 20% 15%;
+  --accent: 208 52% 72%; /* Soft sky blue */
+  --accent-foreground: 218 50% 18%;
   
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 40 15% 85%;
-  --input: 40 15% 85%;
-  --ring: 160 20% 20%;
+  --border: 210 20% 86%;
+  --input: 210 20% 86%;
+  --ring: 218 44% 26%;
   
   --radius: 0.75rem;
 }

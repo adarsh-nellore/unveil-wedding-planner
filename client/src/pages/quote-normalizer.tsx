@@ -322,7 +322,7 @@ function SingleQuoteResult({
               </span>
               <div className="flex justify-between items-center">
                 <span className="font-serif text-xl text-primary font-bold">
-                  WedAgent Adjusted Total
+                  Unveil Adjusted Total
                 </span>
                 <span className="font-serif text-4xl font-bold text-primary">
                   ${quote.adjustedTotal.toLocaleString()}
@@ -534,7 +534,7 @@ function CompareResults({
           <Star className="w-5 h-5 text-primary shrink-0 mt-0.5" />
           <div>
             <div className="font-semibold text-primary mb-1">
-              WedAgent Recommends: {bestSlot.result.vendorName}
+              Unveil Recommends: {bestSlot.result.vendorName}
             </div>
             <p className="text-sm text-muted-foreground">
               {bestSlot.result.vendorName} has the lowest true all-in cost at $

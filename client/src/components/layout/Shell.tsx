@@ -46,7 +46,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     {
       id: "welcome",
       role: "assistant",
-      text: "Hi! I'm your WedAgent AI assistant. Ask me anything about your wedding budget, vendor negotiations, or planning timeline.",
+      text: "Hi! I'm your Unveil AI assistant. Ask me anything about your wedding budget, vendor negotiations, or planning timeline.",
     },
   ]);
   const [chatInput, setChatInput] = useState("");
@@ -204,7 +204,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/" className="flex items-center gap-2 text-primary">
             <Sparkles className="w-5 h-5 text-accent shrink-0" />
             {!collapsed && (
-              <span className="font-serif text-xl font-bold tracking-tight">WedAgent</span>
+              <span style={{ fontFamily: "'Dancing Script', cursive" }} className="text-xl font-bold">Unveil</span>
             )}
           </Link>
         </div>
@@ -358,9 +358,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         {/* Mobile header */}
         <div className="md:hidden p-4 border-b border-border bg-card flex justify-between items-center">
-          <Link href="/" className="flex items-center gap-2 font-serif text-xl font-bold tracking-tight text-primary">
+          <Link href="/" className="flex items-center gap-2 text-xl font-bold text-primary">
             <Sparkles className="w-5 h-5 text-accent" />
-            WedAgent
+            <span style={{ fontFamily: "'Dancing Script', cursive" }}>Unveil</span>
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
             {isDemoMode ? (
@@ -408,7 +408,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   <Sparkles className="w-3.5 h-3.5 text-primary-foreground" />
                 </div>
                 <div>
-                  <p className="text-sm font-serif font-semibold text-primary leading-tight">WedAgent AI</p>
+                  <p className="text-sm font-semibold text-primary leading-tight" style={{ fontFamily: "'Dancing Script', cursive" }}>Unveil AI</p>
                   <p className="text-[10px] text-muted-foreground">Your planning assistant</p>
                 </div>
               </div>
@@ -449,7 +449,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <Sparkles className="w-4 h-4 text-primary-foreground" />
               </div>
               <div>
-                <DrawerTitle className="text-base font-serif">WedAgent AI</DrawerTitle>
+                <DrawerTitle className="text-base" style={{ fontFamily: "'Dancing Script', cursive" }}>Unveil AI</DrawerTitle>
                 <p className="text-xs text-muted-foreground">Your wedding planning assistant</p>
               </div>
             </div>

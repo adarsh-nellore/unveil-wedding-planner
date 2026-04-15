@@ -22,9 +22,9 @@ export default function Home() {
 
       {/* ── Header ── */}
       <header className="relative z-10 w-full p-6 flex justify-between items-center max-w-7xl mx-auto">
-        <div className="flex items-center gap-2 font-serif text-2xl font-bold tracking-tight text-primary">
+        <div className="flex items-center gap-2 text-2xl font-bold text-primary">
           <Sparkles className="w-6 h-6 text-accent" />
-          WedAgent
+          <span style={{ fontFamily: "'Dancing Script', cursive" }}>Unveil</span>
         </div>
         <nav className="hidden md:flex gap-8 text-sm font-medium text-muted-foreground">
           <a href="#how-it-works" className="hover:text-foreground transition-colors">How it Works</a>
@@ -39,7 +39,7 @@ export default function Home() {
       {/* ── Hero ── */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center p-6 text-center max-w-4xl mx-auto py-20">
         <h1 className="text-5xl md:text-7xl font-bold tracking-tighter text-primary mb-6 leading-tight">
-          Your AI Wedding CFO.
+          We unveil unexpected costs before they crash your wedding.
         </h1>
         <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed">
           Confidently plan your DIY wedding. Build realistic budgets, uncover hidden vendor fees, and stay on track without paying $10K for a planner.
@@ -92,7 +92,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-serif font-bold text-primary mb-4">Financial Intelligence</h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto">Wedding pricing is opaque and filled with hidden costs. WedAgent gives you the financial clarity you need.</p>
+            <p className="text-muted-foreground max-w-2xl mx-auto">Wedding pricing is opaque and filled with hidden costs. Unveil gives you the financial clarity you need.</p>
           </div>
           <div className="grid md:grid-cols-3 gap-8">
             <div className="bg-background p-8 rounded-2xl border border-border shadow-sm">

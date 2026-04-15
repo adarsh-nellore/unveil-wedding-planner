@@ -8,14 +8,14 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 
-const TOUR_KEY = "wedagent_toured";
+const TOUR_KEY = "unveil_toured";
 
 const STEPS = [
   {
     icon: Sparkles,
-    title: "Welcome to WedAgent",
+    title: "Welcome to Unveil",
     description:
-      "Your AI wedding CFO — plan smarter, stay on budget, and stress less. Let's take a quick look at what's waiting for you.",
+      "We unveil unexpected costs before they crash your wedding — plan smarter, stay on budget, and stress less. Let's take a quick look at what's waiting for you.",
     color: "text-accent",
     bg: "bg-accent/10",
   },

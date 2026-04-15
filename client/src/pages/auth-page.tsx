@@ -48,7 +48,7 @@ function LoginForm() {
     <Card>
       <CardHeader>
         <CardTitle>Welcome back</CardTitle>
-        <CardDescription>Sign in to your WedAgent account</CardDescription>
+        <CardDescription>Sign in to your Unveil account</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -162,8 +162,8 @@ export default function AuthPage() {
       <div className="w-full max-w-md">
         <div className="flex items-center justify-center gap-2 mb-8">
           <Sparkles className="w-6 h-6 text-accent" />
-          <span className="font-serif text-3xl font-bold tracking-tight text-primary">
-            WedAgent
+          <span style={{ fontFamily: "'Dancing Script', cursive" }} className="text-3xl font-bold text-primary">
+            Unveil
           </span>
         </div>
         <Tabs defaultValue="login">
