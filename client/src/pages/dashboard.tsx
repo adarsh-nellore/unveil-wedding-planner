@@ -187,10 +187,23 @@ export default function Dashboard() {
     return { ...c, target, actual, items, percentage, status };
   });
 
+  // ── Payments from API ───────────────────────────────────────────────────
+  type ApiPayment = { id: string; date: string; label: string; amount: string; paid: boolean; sortOrder: number };
+  const { data: apiPayments = [] } = useQuery<ApiPayment[]>({
+    queryKey: ["/api/payments"],
+    enabled: useApi,
+  });
+
   const totalInvested = categories.reduce((sum, c) => sum + c.actual, 0);
 
-  // Existing state
-  const [showAlert, setShowAlert] = useState(true);
+  // Dynamic status derived from real categories
+  const overCategories = categories.filter((c) => c.status === "over");
+  const isOnTrack = overCategories.length === 0;
+
+  // Per-insight dismiss state
+  const [dismissedInsights, setDismissedInsights] = useState<string[]>([]);
+  const visibleInsights = overCategories.filter((c) => !dismissedInsights.includes(c.name));
+
   const [expandedCats, setExpandedCats] = useState<string[]>(["Venue & Catering"]);
   const [overallBudget, setOverallBudget] = useState([65000]);
 
@@ -298,14 +311,24 @@ export default function Dashboard() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60 mb-3">Budget Dashboard</p>
                 <div className="flex items-center gap-2 mb-3">
-                  <span className="inline-flex items-center gap-1.5 bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
-                    On Track
-                  </span>
+                  {isOnTrack ? (
+                    <span className="inline-flex items-center gap-1.5 bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+                      On Track
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
+                      Needs Attention
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 mb-4">
                   <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-serif leading-tight text-white">
-                    You're on track,<br />{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}.
+                    {isOnTrack
+                      ? <>You're on track,<br />{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}.</>
+                      : <>{overCategories.length} {overCategories.length === 1 ? "category" : "categories"} over budget,<br />let's fix it.</>
+                    }
                   </h1>
                   <Button
                     variant="secondary"
@@ -365,21 +388,27 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* ── Smart Insight Alert ── */}
-        {showAlert && (
-          <div className="bg-accent px-6 py-5 rounded-2xl border border-accent flex items-center justify-between group animate-in slide-in-from-top-4 shadow-md">
-            <div className="flex items-center gap-4 text-accent-foreground">
-              <AlertCircle className="w-6 h-6 shrink-0" />
-              <div className="flex flex-col">
-                <span className="font-bold text-lg">Smart Insight</span>
-                <span className="text-sm font-medium">Your catering is trending 8% over. Consider reallocating from your $5k Decor buffer.</span>
+        {/* ── Smart Insight Alerts ── */}
+        {visibleInsights.map((cat) => {
+          const pct = cat.target > 0 ? Math.round((cat.actual / cat.target) * 100) : 0;
+          const over = cat.actual - cat.target;
+          return (
+            <div key={cat.name} className="bg-accent px-6 py-5 rounded-2xl border border-accent flex items-center justify-between group animate-in slide-in-from-top-4 shadow-md">
+              <div className="flex items-center gap-4 text-accent-foreground">
+                <AlertCircle className="w-6 h-6 shrink-0" />
+                <div className="flex flex-col">
+                  <span className="font-bold text-lg">Smart Insight</span>
+                  <span className="text-sm font-medium">
+                    {cat.name} is {pct}% of target — ${over.toLocaleString()} over budget. Consider adjusting the target or reducing line items.
+                  </span>
+                </div>
               </div>
+              <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, cat.name])} className="rounded-full hover:bg-black/10 w-10 h-10 text-accent-foreground">
+                <X className="w-5 h-5" />
+              </Button>
             </div>
-            <Button variant="ghost" size="icon" onClick={() => setShowAlert(false)} className="rounded-full hover:bg-black/10 w-10 h-10 text-accent-foreground">
-              <X className="w-5 h-5" />
-            </Button>
-          </div>
-        )}
+          );
+        })}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
           {/* ── Budget Categories ── */}
@@ -388,7 +417,7 @@ export default function Dashboard() {
               <div className="flex justify-between items-center px-2">
                 <h2 className="text-2xl font-serif font-bold text-foreground tracking-tight">Budget Categories</h2>
                 <Badge variant="secondary" className="bg-secondary text-secondary-foreground text-[10px] uppercase tracking-widest px-3 py-1 font-bold">
-                  5 Categories Total
+                  {categories.length} {categories.length === 1 ? "Category" : "Categories"} Total
                 </Badge>
               </div>
 
@@ -607,21 +636,33 @@ export default function Dashboard() {
             <div className="bg-secondary p-8 rounded-3xl border border-border space-y-6 shadow-md">
               <h3 className="font-serif font-bold text-2xl text-foreground tracking-tight">Payment Timeline</h3>
               <div className="space-y-8 pt-4 relative">
-                <div className="absolute left-1.5 top-8 bottom-8 w-[2px] bg-primary/20" />
-                {[
-                  { date: "Mar 15", label: "DJ Final Balance", amount: "$3,000", done: false },
-                  { date: "Apr 02", label: "Catering 50% Milestone", amount: "$6,250", done: false },
-                  { date: "May 20", label: "Florist Retainer", amount: "$1,500", done: false },
-                ].map((p, i) => (
-                  <div key={i} className="flex gap-5 relative z-10">
-                    <div className="w-3.5 h-3.5 rounded-full bg-primary mt-1.5 ring-4 ring-primary/10 shadow-sm" />
-                    <div className="space-y-1">
-                      <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-[0.2em]">{p.date}</p>
-                      <p className="text-base font-bold text-foreground leading-tight">{p.label}</p>
-                      <p className="text-sm text-primary font-extrabold opacity-70">{p.amount}</p>
-                    </div>
-                  </div>
-                ))}
+                {(() => {
+                  const paymentsToShow = useApi && apiPayments.length > 0
+                    ? apiPayments.filter((p) => !p.paid).sort((a, b) => a.sortOrder - b.sortOrder).slice(0, 5)
+                    : [
+                        { id: "a", date: "Mar 15", label: "DJ Final Balance", amount: "$3,000", paid: false, sortOrder: 0 },
+                        { id: "b", date: "Apr 02", label: "Catering 50% Milestone", amount: "$6,250", paid: false, sortOrder: 1 },
+                        { id: "c", date: "May 20", label: "Florist Retainer", amount: "$1,500", paid: false, sortOrder: 2 },
+                      ];
+                  if (paymentsToShow.length === 0) {
+                    return <p className="text-sm text-muted-foreground italic text-center py-4">All payments marked as paid!</p>;
+                  }
+                  return (
+                    <>
+                      <div className="absolute left-1.5 top-8 bottom-8 w-[2px] bg-primary/20" />
+                      {paymentsToShow.map((p) => (
+                        <div key={p.id} className="flex gap-5 relative z-10">
+                          <div className="w-3.5 h-3.5 rounded-full bg-primary mt-1.5 ring-4 ring-primary/10 shadow-sm" />
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-[0.2em]">{p.date}</p>
+                            <p className="text-base font-bold text-foreground leading-tight">{p.label}</p>
+                            <p className="text-sm text-primary font-extrabold opacity-70">{p.amount}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>

@@ -10,6 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { useLocation } from "wouter";
 import { AITipsCard } from "@/components/AITipsCard";
 import { getSavingsTips, getVendorRecommendations } from "@/lib/ai-helper";
+import { useAuth } from "@/hooks/use-auth";
+import { apiRequest } from "@/lib/queryClient";
 import {
   Sparkles, MapPin, Users, Star, CheckCircle2,
   Building2, UtensilsCrossed, Camera, Film, Flower2, Shirt, Wand2,
@@ -81,6 +83,24 @@ const STYLE_OPTIONS: { value: WeddingStyle; label: string; description: string }
 const EVENT_NAME_SUGGESTIONS = [
   "Mehendi", "Sangeet", "Baraat", "Reception", "Wedding Ceremony", "Welcome Dinner",
 ];
+
+// ─── Budget allocation helpers ─────────────────────────────────────────────────
+
+const CATEGORY_BASE_WEIGHTS: Record<string, number> = {
+  venue: 28, catering: 28, photography: 12, videography: 8,
+  florals: 8, attire: 6, beauty: 3, entertainment: 8,
+  transportation: 3, officiant: 2, stationery: 2, cake: 2,
+  rehearsal: 4, lighting: 3, planner: 6, honeymoon: 10,
+  favors: 2, photobooth: 2,
+};
+
+const STYLE_BASE_BUDGET: Record<WeddingStyle, number> = {
+  intimate: 20000, standard: 45000, premium: 75000, luxury: 150000,
+};
+
+const PRIORITY_MULT: Record<"low" | "medium" | "high", number> = {
+  high: 1.4, medium: 1.0, low: 0.65,
+};
 
 function initCategories(): BudgetCategory[] {
   return CATEGORY_LIST.map((c) => ({
@@ -222,8 +242,11 @@ function ReviewRow({ label, value, detail }: { label: string; value: string; det
 
 export default function Builder() {
   const [, setLocation] = useLocation();
+  const { user, isDemoMode } = useAuth();
+  const useApi = !!user && !isDemoMode;
   const [step, setStep] = useState(1);
   const TOTAL_STEPS = 5;
+  const [isSaving, setIsSaving] = useState(false);
 
   // Step 1
   const [locationVal, setLocationVal] = useState("");
@@ -277,6 +300,37 @@ export default function Builder() {
 
   const updateEventDay = (id: string, updates: Partial<EventDay>) => {
     setEventDays((prev) => prev.map((e) => (e.id === id ? { ...e, ...updates } : e)));
+  };
+
+  const handleGenerate = async () => {
+    if (useApi) {
+      setIsSaving(true);
+      try {
+        const rawBudget = budget ? parseInt(budget.replace(/[^0-9]/g, ""), 10) : 0;
+        const totalBudget = rawBudget > 0 ? rawBudget : STYLE_BASE_BUDGET[style];
+
+        await apiRequest("PUT", "/api/budget", { totalBudget });
+
+        if (enabledCategories.length > 0) {
+          const weighted = enabledCategories.map((cat) => ({
+            cat,
+            w: (CATEGORY_BASE_WEIGHTS[cat.id] ?? 5) * PRIORITY_MULT[cat.priority],
+          }));
+          const totalW = weighted.reduce((s, c) => s + c.w, 0);
+          const payload = weighted.map(({ cat, w }, i) => ({
+            name: cat.name,
+            target: Math.max(500, Math.round((totalBudget * w / totalW) / 500) * 500),
+            sortOrder: i,
+          }));
+          await apiRequest("POST", "/api/budget/categories", payload);
+        }
+      } catch (err) {
+        console.error("Failed to save budget:", err);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+    setLocation("/dashboard");
   };
 
   return (
@@ -705,12 +759,15 @@ export default function Builder() {
               <Button
                 size="lg"
                 className="rounded-full px-8"
+                disabled={step === TOTAL_STEPS && isSaving}
                 onClick={() => {
                   if (step < TOTAL_STEPS) setStep((s) => s + 1);
-                  else setLocation("/dashboard");
+                  else handleGenerate();
                 }}
               >
-                {step === TOTAL_STEPS ? "Generate Budget Model" : "Continue"}
+                {step === TOTAL_STEPS
+                  ? isSaving ? "Saving…" : "Generate Budget Model"
+                  : "Continue"}
               </Button>
             </div>
           </CardContent>
