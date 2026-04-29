@@ -127,7 +127,7 @@ export default function Dashboard() {
 
   // ── Budget categories from API ──────────────────────────────────────────
   type ApiCategory = { id: string; name: string; target: number; sortOrder: number };
-  const { data: apiCategories = [] } = useQuery<ApiCategory[]>({
+  const { data: apiCategories = [], isFetched: categoriesFetched } = useQuery<ApiCategory[]>({
     queryKey: ["/api/budget/categories"],
     enabled: useApi,
   });
@@ -145,9 +145,9 @@ export default function Dashboard() {
     enabled: useApi,
   });
 
-  // Seed categories + items on first load
+  // Seed demo categories on first load for new real users who haven't used the Builder
   useEffect(() => {
-    if (!useApi || seededRef.current || apiCategories.length > 0) return;
+    if (!useApi || seededRef.current || !categoriesFetched || apiCategories.length > 0) return;
     seededRef.current = true;
     const seedCategories = async () => {
       const res = await apiRequest("POST", "/api/budget/categories",
@@ -443,6 +443,28 @@ export default function Dashboard() {
               </Button>
             </div>
           ))}
+        {/* Blue under-budget cards — per category with spend but significant headroom */}
+        {categories
+          .filter((c) => c.actual > 0 && c.percentage < 90 && !dismissedInsights.includes(`under-${c.name}`))
+          .map((cat) => {
+            const saved = cat.target - cat.actual;
+            return (
+              <div key={`under-${cat.name}`} className="bg-blue-50 border border-blue-200 px-6 py-5 rounded-2xl flex items-center justify-between shadow-sm animate-in slide-in-from-top-4">
+                <div className="flex items-center gap-4 text-blue-700">
+                  <Sparkles className="w-6 h-6 shrink-0 text-blue-500" />
+                  <div className="flex flex-col">
+                    <span className="font-bold text-lg text-blue-900">Budget buffer — {cat.name}</span>
+                    <span className="text-sm font-medium">
+                      ${saved.toLocaleString()} under target. Consider reallocating the surplus to a higher-priority category.
+                    </span>
+                  </div>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, `under-${cat.name}`])} className="rounded-full hover:bg-blue-100 w-10 h-10 text-blue-600">
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
+            );
+          })}
         {/* On-track positive insight — show when all categories are within budget and there's at least some spend */}
         {isOnTrack && visibleInsights.length === 0 && categories.some((c) => c.actual > 0) && (
           <div className="bg-emerald-50 border border-emerald-200 px-6 py-5 rounded-2xl flex items-center gap-4 shadow-sm animate-in slide-in-from-top-4">

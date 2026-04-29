@@ -11,7 +11,7 @@ import { useLocation } from "wouter";
 import { AITipsCard } from "@/components/AITipsCard";
 import { getSavingsTips, getVendorRecommendations } from "@/lib/ai-helper";
 import { useAuth } from "@/hooks/use-auth";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
   Sparkles, MapPin, Users, Star, CheckCircle2,
   Building2, UtensilsCrossed, Camera, Film, Flower2, Shirt, Wand2,
@@ -324,6 +324,10 @@ export default function Builder() {
           }));
           await apiRequest("POST", "/api/budget/categories", payload);
         }
+
+        await queryClient.invalidateQueries({ queryKey: ["/api/budget"] });
+        await queryClient.invalidateQueries({ queryKey: ["/api/budget/categories"] });
+        await queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] });
 
         setIsSaving(false);
         setLocation("/dashboard");
