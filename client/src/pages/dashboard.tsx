@@ -171,21 +171,22 @@ export default function Dashboard() {
     seedCategories();
   }, [useApi, apiCategories.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Merge API data into the CATEGORIES_INIT shape for rendering
-  const categories = CATEGORIES_INIT.map((c) => {
-    if (!useApi) return c;
-    const apiCat = apiCategories.find((a) => a.name === c.name);
-    const items = apiCat
-      ? apiItems
-          .filter((i) => i.categoryId === apiCat.id)
-          .map((i) => ({ name: i.name, cost: i.cost, paid: i.paid }))
-      : c.items;
-    const actual = items.reduce((sum, i) => sum + i.cost, 0);
-    const target = apiCat?.target ?? c.target;
-    const percentage = target > 0 ? Math.round((actual / target) * 100) : 0;
-    const status = actual === 0 ? "pending" : actual > target ? "over" : actual === target ? "on_target" : "under";
-    return { ...c, target, actual, items, percentage, status };
-  });
+  // Build categories from live API data when available, fall back to CATEGORIES_INIT for demo/empty
+  const categories = useApi && apiCategories.length > 0
+    ? apiCategories
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((apiCat) => {
+          const items = apiItems
+            .filter((i) => i.categoryId === apiCat.id)
+            .map((i) => ({ name: i.name, cost: i.cost, paid: i.paid }));
+          const actual = items.reduce((sum, i) => sum + i.cost, 0);
+          const target = apiCat.target;
+          const percentage = target > 0 ? Math.round((actual / target) * 100) : 0;
+          const status: string = actual === 0 ? "pending" : actual > target ? "over" : actual === target ? "on_target" : "under";
+          return { name: apiCat.name, target, actual, items, percentage, status };
+        })
+    : CATEGORIES_INIT;
 
   // ── Payments from API ───────────────────────────────────────────────────
   type ApiPayment = { id: string; date: string; label: string; amount: string; paid: boolean; sortOrder: number };
@@ -196,8 +197,8 @@ export default function Dashboard() {
 
   const totalInvested = categories.reduce((sum, c) => sum + c.actual, 0);
 
-  // Dynamic status derived from real categories
-  const overCategories = categories.filter((c) => c.status === "over");
+  // Dynamic status — only alert when >10% over target
+  const overCategories = categories.filter((c) => c.percentage > 110);
   const isOnTrack = overCategories.length === 0;
 
   // Per-insight dismiss state
@@ -205,6 +206,13 @@ export default function Dashboard() {
   const visibleInsights = overCategories.filter((c) => !dismissedInsights.includes(c.name));
 
   const [expandedCats, setExpandedCats] = useState<string[]>(["Venue & Catering"]);
+  const autoExpandedRef = useRef(false);
+  useEffect(() => {
+    if (!autoExpandedRef.current && apiCategories.length > 0) {
+      autoExpandedRef.current = true;
+      setExpandedCats([apiCategories[0].name]);
+    }
+  }, [apiCategories]);
   const [overallBudget, setOverallBudget] = useState([65000]);
 
   // Sync budget from API on load
@@ -228,11 +236,18 @@ export default function Dashboard() {
     Object.fromEntries(CATEGORIES_INIT.map((c) => [c.name, String(c.target)]))
   );
 
-  // Sync category targets from API
+  // Sync category targets + lock state from API
   useEffect(() => {
     if (apiCategories.length > 0) {
       setCatTargets(Object.fromEntries(apiCategories.map((c) => [c.name, c.target])));
       setCatEditVal(Object.fromEntries(apiCategories.map((c) => [c.name, String(c.target)])));
+      setCatLocked((prev) => {
+        const next = { ...prev };
+        for (const c of apiCategories) {
+          if (!(c.name in next)) next[c.name] = true;
+        }
+        return next;
+      });
     }
   }, [apiCategories]);
 
@@ -390,7 +405,7 @@ export default function Dashboard() {
 
         {/* ── Smart Insight Alerts ── */}
         {visibleInsights.map((cat) => {
-          const pct = cat.target > 0 ? Math.round((cat.actual / cat.target) * 100) : 0;
+          const pct = cat.percentage;
           const over = cat.actual - cat.target;
           return (
             <div key={cat.name} className="bg-accent px-6 py-5 rounded-2xl border border-accent flex items-center justify-between group animate-in slide-in-from-top-4 shadow-md">
@@ -409,6 +424,18 @@ export default function Dashboard() {
             </div>
           );
         })}
+        {/* On-track positive insight — show when all categories are within budget and there's at least some spend */}
+        {isOnTrack && visibleInsights.length === 0 && categories.some((c) => c.actual > 0) && (
+          <div className="bg-emerald-50 border border-emerald-200 px-6 py-5 rounded-2xl flex items-center gap-4 shadow-sm animate-in slide-in-from-top-4">
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+            <div className="flex flex-col">
+              <span className="font-bold text-lg text-emerald-800">Looking good!</span>
+              <span className="text-sm font-medium text-emerald-700">
+                All categories are within their targets. Keep it up — you're on track for your budget.
+              </span>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
           {/* ── Budget Categories ── */}

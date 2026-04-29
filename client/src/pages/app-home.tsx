@@ -129,7 +129,12 @@ export default function AppHome() {
 
   const liveUpcomingPayments = apiPayments
     .filter((p) => !p.paid)
-    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .sort((a, b) => {
+      const da = new Date(a.date + " 2026").getTime();
+      const db2 = new Date(b.date + " 2026").getTime();
+      if (!isNaN(da) && !isNaN(db2)) return da - db2;
+      return a.sortOrder - b.sortOrder;
+    })
     .slice(0, 3)
     .map((p) => ({ date: p.date, label: p.label, amount: p.amount, urgent: false }));
 
@@ -148,8 +153,8 @@ export default function AppHome() {
         href: "/dashboard",
       };
 
-  const budgetCategoriesToShow = useApi && apiCategories.length > 0 ? liveBudgetCategories : BUDGET_CATEGORIES;
-  const paymentsToShow = useApi && apiPayments.length > 0 ? liveUpcomingPayments : UPCOMING_PAYMENTS;
+  const budgetCategoriesToShow = useApi ? liveBudgetCategories : BUDGET_CATEGORIES;
+  const paymentsToShow = useApi ? liveUpcomingPayments : UPCOMING_PAYMENTS;
   const focusToShow = useApi ? liveFocusOfWeek : FOCUS_OF_WEEK;
 
   const completedMilestones = useApi ? apiMilestones.filter((m) => m.done).length : 3;
