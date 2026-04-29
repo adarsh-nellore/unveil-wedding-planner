@@ -311,8 +311,8 @@ export default function Builder() {
 
         await apiRequest("PUT", "/api/budget", { totalBudget });
 
+        await apiRequest("DELETE", "/api/budget/categories");
         if (enabledCategories.length > 0) {
-          await apiRequest("DELETE", "/api/budget/categories");
           const weighted = enabledCategories.map((cat) => ({
             cat,
             w: (CATEGORY_BASE_WEIGHTS[cat.id] ?? 5) * PRIORITY_MULT[cat.priority],
