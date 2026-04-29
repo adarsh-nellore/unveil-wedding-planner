@@ -324,13 +324,16 @@ export default function Builder() {
           }));
           await apiRequest("POST", "/api/budget/categories", payload);
         }
+
+        setIsSaving(false);
+        setLocation("/dashboard");
       } catch (err) {
         console.error("Failed to save budget:", err);
-      } finally {
         setIsSaving(false);
       }
+    } else {
+      setLocation("/dashboard");
     }
-    setLocation("/dashboard");
   };
 
   return (

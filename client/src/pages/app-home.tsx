@@ -138,7 +138,7 @@ export default function AppHome() {
     .slice(0, 3)
     .map((p) => ({ date: p.date, label: p.label, amount: p.amount, urgent: false }));
 
-  const nextMilestone = apiMilestones.find((m) => !m.done);
+  const nextMilestone = [...apiMilestones].sort((a, b) => a.sortOrder - b.sortOrder).find((m) => !m.done);
   const liveFocusOfWeek = nextMilestone
     ? {
         title: nextMilestone.label,

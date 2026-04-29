@@ -424,6 +424,25 @@ export default function Dashboard() {
             </div>
           );
         })}
+        {/* Neutral insights — zero-spend categories awaiting quotes */}
+        {categories
+          .filter((c) => c.actual === 0 && !dismissedInsights.includes(`neutral-${c.name}`))
+          .map((cat) => (
+            <div key={`neutral-${cat.name}`} className="bg-muted border border-border px-6 py-5 rounded-2xl flex items-center justify-between shadow-sm animate-in slide-in-from-top-4">
+              <div className="flex items-center gap-4 text-muted-foreground">
+                <Circle className="w-6 h-6 shrink-0" />
+                <div className="flex flex-col">
+                  <span className="font-bold text-lg text-foreground">No spend yet — {cat.name}</span>
+                  <span className="text-sm font-medium">
+                    ${cat.target.toLocaleString()} budgeted with no items added. Add line items once you have quotes.
+                  </span>
+                </div>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, `neutral-${cat.name}`])} className="rounded-full hover:bg-black/5 w-10 h-10 text-muted-foreground">
+                <X className="w-5 h-5" />
+              </Button>
+            </div>
+          ))}
         {/* On-track positive insight — show when all categories are within budget and there's at least some spend */}
         {isOnTrack && visibleInsights.length === 0 && categories.some((c) => c.actual > 0) && (
           <div className="bg-emerald-50 border border-emerald-200 px-6 py-5 rounded-2xl flex items-center gap-4 shadow-sm animate-in slide-in-from-top-4">
