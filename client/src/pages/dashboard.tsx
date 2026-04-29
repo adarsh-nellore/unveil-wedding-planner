@@ -111,7 +111,7 @@ export default function Dashboard() {
     }
     return false;
   };
-  const seededRef = useRef(false);
+  const seededRef = useRef(false); // only used in demo mode fallback
 
   // ── Budget from API ─────────────────────────────────────────────────────
   const { data: budgetData } = useQuery<{ totalBudget: number }>({
@@ -145,34 +145,11 @@ export default function Dashboard() {
     enabled: useApi,
   });
 
-  // Seed demo categories on first load for new real users who haven't used the Builder
-  useEffect(() => {
-    if (!useApi || seededRef.current || !categoriesFetched || apiCategories.length > 0) return;
-    seededRef.current = true;
-    const seedCategories = async () => {
-      const res = await apiRequest("POST", "/api/budget/categories",
-        CATEGORIES_INIT.map((c, i) => ({ name: c.name, target: c.target, sortOrder: i }))
-      ).then((r) => r.json() as Promise<ApiCategory[]>);
-      for (const cat of res) {
-        const src = CATEGORIES_INIT.find((c) => c.name === cat.name);
-        if (!src) continue;
-        for (const item of src.items) {
-          await apiRequest("POST", "/api/budget/items", {
-            categoryId: cat.id,
-            name: item.name,
-            cost: item.cost,
-            paid: item.paid,
-          });
-        }
-      }
-      queryClient.invalidateQueries({ queryKey: ["/api/budget/categories"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] });
-    };
-    seedCategories();
-  }, [useApi, apiCategories.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Seeding removed — real users build their categories via the Budget Builder wizard.
 
-  // Build categories from live API data when available, fall back to CATEGORIES_INIT for demo/empty
-  const categories = useApi && apiCategories.length > 0
+  // Build categories: real users use live API data; demo users get CATEGORIES_INIT
+  type CategoryShape = { name: string; target: number; actual: number; items: { name: string; cost: number; paid: boolean }[]; percentage: number; status: string };
+  const categories: CategoryShape[] = useApi
     ? apiCategories
         .slice()
         .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -443,6 +420,25 @@ export default function Dashboard() {
               </Button>
             </div>
           ))}
+        {/* Green on-track cards — per category within 90-110% of target */}
+        {categories
+          .filter((c) => c.actual > 0 && c.percentage >= 90 && c.percentage <= 110 && !dismissedInsights.includes(`ontarget-${c.name}`))
+          .map((cat) => (
+            <div key={`ontarget-${cat.name}`} className="bg-emerald-50 border border-emerald-200 px-6 py-5 rounded-2xl flex items-center justify-between shadow-sm animate-in slide-in-from-top-4">
+              <div className="flex items-center gap-4 text-emerald-700">
+                <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-500" />
+                <div className="flex flex-col">
+                  <span className="font-bold text-lg text-emerald-900">On track — {cat.name}</span>
+                  <span className="text-sm font-medium text-emerald-700">
+                    ${cat.actual.toLocaleString()} of ${cat.target.toLocaleString()} ({cat.percentage}%). Right on budget — great work!
+                  </span>
+                </div>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, `ontarget-${cat.name}`])} className="rounded-full hover:bg-emerald-100 w-10 h-10 text-emerald-600">
+                <X className="w-5 h-5" />
+              </Button>
+            </div>
+          ))}
         {/* Blue under-budget cards — per category with spend but significant headroom */}
         {categories
           .filter((c) => c.actual > 0 && c.percentage < 90 && !dismissedInsights.includes(`under-${c.name}`))
@@ -488,6 +484,18 @@ export default function Dashboard() {
                   {categories.length} {categories.length === 1 ? "Category" : "Categories"} Total
                 </Badge>
               </div>
+
+              {useApi && categories.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-12 text-center space-y-4">
+                  <p className="text-lg font-semibold text-foreground">No budget categories yet</p>
+                  <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                    Use the Budget Builder to set your total budget and choose vendor categories — they'll appear here instantly.
+                  </p>
+                  <Link href="/builder">
+                    <Button className="rounded-full px-6 mt-2">Start Budget Builder</Button>
+                  </Link>
+                </div>
+              )}
 
               <div className="space-y-4">
                 {categories.map((cat) => {
