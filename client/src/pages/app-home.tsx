@@ -127,12 +127,23 @@ export default function AppHome() {
     return { name: cat.name, spent, target: cat.target, status };
   });
 
+  function parsePaymentDate(s: string): number {
+    let d = new Date(s);
+    if (!isNaN(d.getTime())) return d.getTime();
+    const thisYear = new Date().getFullYear();
+    d = new Date(`${s} ${thisYear}`);
+    if (!isNaN(d.getTime())) return d.getTime();
+    d = new Date(`${s} ${thisYear + 1}`);
+    if (!isNaN(d.getTime())) return d.getTime();
+    return 0;
+  }
+
   const liveUpcomingPayments = apiPayments
     .filter((p) => !p.paid)
     .sort((a, b) => {
-      const da = new Date(a.date + " 2026").getTime();
-      const db2 = new Date(b.date + " 2026").getTime();
-      if (!isNaN(da) && !isNaN(db2)) return da - db2;
+      const da = parsePaymentDate(a.date);
+      const db2 = parsePaymentDate(b.date);
+      if (da && db2) return da - db2;
       return a.sortOrder - b.sortOrder;
     })
     .slice(0, 3)
