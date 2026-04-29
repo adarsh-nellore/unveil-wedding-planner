@@ -379,7 +379,7 @@ export default function Planning() {
                 <ClipboardList className="w-5 h-5" />
                 <span className="text-sm uppercase tracking-wider font-semibold">Milestones</span>
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}</h1>
+              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}</h1>
               <p className="text-lg opacity-70 mt-2">June 14, 2027</p>
             </div>
             <div className="grid grid-cols-3 gap-6">

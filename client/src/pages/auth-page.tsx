@@ -18,8 +18,10 @@ const authSchema = z.object({
 });
 
 const registerSchema = authSchema.extend({
-  yourName: z.string().optional(),
-  partnerName: z.string().optional(),
+  yourFirstName: z.string().optional(),
+  yourLastName: z.string().optional(),
+  partnerFirstName: z.string().optional(),
+  partnerLastName: z.string().optional(),
 });
 
 type AuthForm = z.infer<typeof authSchema>;
@@ -92,11 +94,16 @@ function RegisterForm() {
   } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
 
   const onSubmit = (data: RegisterForm) => {
-    registerMutation.mutate(data, {
-      onSuccess: () => setLocation("/home"),
-      onError: (err) =>
-        toast({ title: "Registration failed", description: err.message, variant: "destructive" }),
-    });
+    const yourName = [data.yourFirstName, data.yourLastName].filter(Boolean).join(" ");
+    const partnerName = [data.partnerFirstName, data.partnerLastName].filter(Boolean).join(" ");
+    registerMutation.mutate(
+      { username: data.username, password: data.password, yourName, partnerName },
+      {
+        onSuccess: () => setLocation("/home"),
+        onError: (err) =>
+          toast({ title: "Registration failed", description: err.message, variant: "destructive" }),
+      }
+    );
   };
 
   return (
@@ -107,14 +114,26 @@ function RegisterForm() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Your name</p>
+          <div className="grid grid-cols-2 gap-3 -mt-2">
             <div className="space-y-1">
-              <Label htmlFor="reg-your-name">Your Name</Label>
-              <Input id="reg-your-name" {...register("yourName")} placeholder="e.g. Alex" />
+              <Label htmlFor="reg-your-first-name">First name</Label>
+              <Input id="reg-your-first-name" {...register("yourFirstName")} placeholder="e.g. Alex" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="reg-partner-name">Partner's Name</Label>
-              <Input id="reg-partner-name" {...register("partnerName")} placeholder="e.g. Jordan" />
+              <Label htmlFor="reg-your-last-name">Last name</Label>
+              <Input id="reg-your-last-name" {...register("yourLastName")} placeholder="e.g. Rivera" />
+            </div>
+          </div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Partner's name</p>
+          <div className="grid grid-cols-2 gap-3 -mt-2">
+            <div className="space-y-1">
+              <Label htmlFor="reg-partner-first-name">First name</Label>
+              <Input id="reg-partner-first-name" {...register("partnerFirstName")} placeholder="e.g. Jordan" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="reg-partner-last-name">Last name</Label>
+              <Input id="reg-partner-last-name" {...register("partnerLastName")} placeholder="e.g. Kim" />
             </div>
           </div>
           <div className="space-y-1">

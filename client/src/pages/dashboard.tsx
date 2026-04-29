@@ -318,7 +318,7 @@ export default function Dashboard() {
                 <div className="flex items-center gap-3 mb-4">
                   <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-serif leading-tight text-white">
                     {isOnTrack
-                      ? <>You're on track,<br />{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}.</>
+                      ? <>You're on track,<br />{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}.</>
                       : <>{overCategories.length} {overCategories.length === 1 ? "category" : "categories"} over budget,<br />let's fix it.</>
                     }
                   </h1>

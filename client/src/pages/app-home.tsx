@@ -197,7 +197,7 @@ export default function AppHome() {
                 <Home className="w-4 h-4" />
                 <span className="text-sm uppercase tracking-wider font-semibold">Main</span>
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}</h1>
+              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}</h1>
               <div className="flex items-center gap-2 mt-3 opacity-80">
                 <Calendar className="w-4 h-4 shrink-0" />
                 <span className="text-lg">{daysUntil} days to go · June 14, 2027</span>
