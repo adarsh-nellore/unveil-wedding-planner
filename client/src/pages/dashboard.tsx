@@ -713,15 +713,16 @@ export default function Dashboard() {
               <h3 className="font-serif font-bold text-2xl text-foreground tracking-tight">Payment Timeline</h3>
               <div className="space-y-8 pt-4 relative">
                 {(() => {
-                  const paymentsToShow = useApi && apiPayments.length > 0
+                  const demoPayments = [
+                    { id: "a", date: "Mar 15", label: "DJ Final Balance", amount: "$3,000", paid: false, sortOrder: 0 },
+                    { id: "b", date: "Apr 02", label: "Catering 50% Milestone", amount: "$6,250", paid: false, sortOrder: 1 },
+                    { id: "c", date: "May 20", label: "Florist Retainer", amount: "$1,500", paid: false, sortOrder: 2 },
+                  ];
+                  const paymentsToShow = useApi
                     ? apiPayments.filter((p) => !p.paid).sort((a, b) => a.sortOrder - b.sortOrder).slice(0, 5)
-                    : [
-                        { id: "a", date: "Mar 15", label: "DJ Final Balance", amount: "$3,000", paid: false, sortOrder: 0 },
-                        { id: "b", date: "Apr 02", label: "Catering 50% Milestone", amount: "$6,250", paid: false, sortOrder: 1 },
-                        { id: "c", date: "May 20", label: "Florist Retainer", amount: "$1,500", paid: false, sortOrder: 2 },
-                      ];
+                    : demoPayments;
                   if (paymentsToShow.length === 0) {
-                    return <p className="text-sm text-muted-foreground italic text-center py-4">All payments marked as paid!</p>;
+                    return <p className="text-sm text-muted-foreground italic text-center py-4">No upcoming payments yet. Add them once you have quotes.</p>;
                   }
                   return (
                     <>
