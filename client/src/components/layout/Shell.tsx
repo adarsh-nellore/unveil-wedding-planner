@@ -341,15 +341,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
           chatPanelOpen ? "md:mr-72" : "md:mr-10"
         )}
       >
-        {/* Guest/demo mode save bar (desktop) */}
+        {/* Demo mode top bar (desktop) */}
         {isDemoMode && (
           <div className="hidden md:flex sticky top-0 z-40 bg-background/95 backdrop-blur border-b border-border items-center justify-between px-6 py-2">
             <p className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">Your budget isn't saved yet</span> — create a free account to keep it
+              <span className="font-medium text-foreground">Demo mode</span> — explore the app freely
             </p>
             <Link href="/auth" onClick={exitDemoMode}>
               <Button size="sm" className="rounded-full px-5 gap-1.5">
-                Save my budget <ArrowRight className="w-3.5 h-3.5" />
+                Get Started <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </Link>
           </div>

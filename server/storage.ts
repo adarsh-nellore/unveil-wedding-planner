@@ -71,7 +71,6 @@ export interface IStorage {
   createBudgetCategories(userId: string, categories: InsertBudgetCategory[]): Promise<BudgetCategory[]>;
   updateBudgetCategory(id: string, userId: string, data: Partial<InsertBudgetCategory>): Promise<BudgetCategory | undefined>;
   deleteBudgetCategory(id: string, userId: string): Promise<boolean>;
-  deleteAllBudgetCategories(userId: string): Promise<void>;
 
   // Budget Items
   getBudgetItems(userId: string): Promise<BudgetItem[]>;
@@ -396,10 +395,6 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(budgetCategories.id, id), eq(budgetCategories.userId, userId)))
       .returning({ id: budgetCategories.id });
     return result.length > 0;
-  }
-
-  async deleteAllBudgetCategories(userId: string): Promise<void> {
-    await db.delete(budgetCategories).where(eq(budgetCategories.userId, userId));
   }
 
   // ── Budget Items ───────────────────────────────────────────────────────────

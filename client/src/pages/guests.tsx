@@ -72,8 +72,8 @@ export default function Guests() {
   const { toast } = useToast();
 
   const SIDE_LABELS: Record<Guest["side"], string> = {
-    partner1: user?.yourName?.split(" ")[0] || "Partner 1",
-    partner2: user?.partnerName?.split(" ")[0] || "Partner 2",
+    partner1: user?.yourName || "Partner 1",
+    partner2: user?.partnerName || "Partner 2",
     both: "Both sides",
   };
 
