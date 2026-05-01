@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useMemo, ReactNode } from "react";
+import { createContext, useContext, useState, ReactNode } from "react";
 import { useQuery, useMutation, UseMutationResult } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest, getQueryFn, queryClient } from "@/lib/queryClient";
@@ -31,7 +31,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const exitDemoMode = () => {
     localStorage.removeItem("demoMode");
-    localStorage.removeItem("guestUser");
     setIsDemoMode(false);
   };
 
@@ -72,22 +71,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const demoUser: User = useMemo(() => {
-    try {
-      const stored = localStorage.getItem("guestUser");
-      const names = stored ? JSON.parse(stored) : {};
-      return {
-        id: "demo",
-        username: "demo",
-        password: "",
-        yourName: names.yourName ?? "You",
-        partnerName: names.partnerName ?? "",
-      };
-    } catch {
-      return { id: "demo", username: "demo", password: "", yourName: "You", partnerName: "" };
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDemoMode]);
+  const demoUser: User = {
+    id: "demo",
+    username: "demo",
+    password: "",
+    yourName: "Meera",
+    partnerName: "Leo",
+  };
 
   return (
     <AuthContext.Provider

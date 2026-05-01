@@ -13,8 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   AlertCircle, ChevronDown, ChevronUp, CheckCircle2, Circle, X,
-  Sparkles, Lock, Unlock, Users, HardDrive, Download, XCircle, Heart,
-  Pencil, Trash2
+  Sparkles, Lock, Unlock, Users, HardDrive, Download, XCircle, Heart
 } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -146,40 +145,10 @@ export default function Dashboard() {
     enabled: useApi,
   });
 
-  const addItemMutation = useMutation({
-    mutationFn: ({ categoryId, name, cost, paid }: { categoryId: string; name: string; cost: number; paid: boolean }) =>
-      apiRequest("POST", "/api/budget/items", { categoryId, name, cost, paid }).then((r) => r.json()),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] });
-      setAddingItemCat(null);
-      setNewItemName("");
-      setNewItemCost("");
-      setNewItemPaid(false);
-    },
-    onError: () => toast({ title: "Failed to add item", variant: "destructive" }),
-  });
-
-  const updateItemMutation = useMutation({
-    mutationFn: ({ id, name, cost, paid }: { id: string; name: string; cost: number; paid: boolean }) =>
-      apiRequest("PUT", `/api/budget/items/${id}`, { name, cost, paid }).then((r) => r.json()),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] });
-      setEditingItemId(null);
-    },
-    onError: () => toast({ title: "Failed to update item", variant: "destructive" }),
-  });
-
-  const deleteItemMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiRequest("DELETE", `/api/budget/items/${id}`).then((r) => r.json()),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] }),
-    onError: () => toast({ title: "Failed to delete item", variant: "destructive" }),
-  });
-
   // Seeding removed — real users build their categories via the Budget Builder wizard.
 
   // Build categories: real users use live API data; demo users get CATEGORIES_INIT
-  type CategoryShape = { id?: string; name: string; target: number; actual: number; items: { id?: string; name: string; cost: number; paid: boolean }[]; percentage: number; status: string };
+  type CategoryShape = { name: string; target: number; actual: number; items: { name: string; cost: number; paid: boolean }[]; percentage: number; status: string };
   const categories: CategoryShape[] = useApi
     ? apiCategories
         .slice()
@@ -187,12 +156,12 @@ export default function Dashboard() {
         .map((apiCat) => {
           const items = apiItems
             .filter((i) => i.categoryId === apiCat.id)
-            .map((i) => ({ id: i.id, name: i.name, cost: i.cost, paid: i.paid }));
+            .map((i) => ({ name: i.name, cost: i.cost, paid: i.paid }));
           const actual = items.reduce((sum, i) => sum + i.cost, 0);
           const target = apiCat.target;
           const percentage = target > 0 ? Math.round((actual / target) * 100) : 0;
           const status: string = actual === 0 ? "pending" : actual > target ? "over" : actual === target ? "on_target" : "under";
-          return { id: apiCat.id, name: apiCat.name, target, actual, items, percentage, status };
+          return { name: apiCat.name, target, actual, items, percentage, status };
         })
     : CATEGORIES_INIT;
 
@@ -258,16 +227,6 @@ export default function Dashboard() {
       });
     }
   }, [apiCategories]);
-
-  // Item add/edit state
-  const [addingItemCat, setAddingItemCat] = useState<string | null>(null);
-  const [newItemName, setNewItemName] = useState("");
-  const [newItemCost, setNewItemCost] = useState("");
-  const [newItemPaid, setNewItemPaid] = useState(false);
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [editItemName, setEditItemName] = useState("");
-  const [editItemCost, setEditItemCost] = useState("");
-  const [editItemPaid, setEditItemPaid] = useState(false);
 
   // Tradeoffs
   const [showTradeoffs, setShowTradeoffs] = useState(true);
@@ -620,104 +579,23 @@ export default function Dashboard() {
                           {cat.items.length > 0 ? (
                             <div className="space-y-3">
                               {cat.items.map((item, idx) => (
-                                editingItemId && editingItemId === item.id ? (
-                                  <div key={item.id ?? idx} className="bg-card py-3 px-4 rounded-xl border border-primary/30 text-sm shadow-sm space-y-3">
-                                    <div className="flex flex-col sm:flex-row gap-2">
-                                      <Input
-                                        data-testid={`input-edit-item-name-${item.id}`}
-                                        className="h-8 text-sm flex-1"
-                                        placeholder="Item name"
-                                        value={editItemName}
-                                        onChange={(e) => setEditItemName(e.target.value)}
-                                      />
-                                      <Input
-                                        data-testid={`input-edit-item-cost-${item.id}`}
-                                        className="h-8 text-sm w-28"
-                                        placeholder="Cost"
-                                        value={editItemCost}
-                                        onChange={(e) => setEditItemCost(e.target.value)}
-                                      />
-                                    </div>
-                                    <div className="flex items-center justify-between">
-                                      <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                                        <Switch
-                                          data-testid={`switch-edit-item-paid-${item.id}`}
-                                          checked={editItemPaid}
-                                          onCheckedChange={setEditItemPaid}
-                                        />
-                                        Mark as Paid
-                                      </label>
-                                      <div className="flex gap-2">
-                                        <Button
-                                          data-testid={`button-save-edit-item-${item.id}`}
-                                          size="sm"
-                                          className="h-7 text-[11px] px-4 rounded-full"
-                                          disabled={updateItemMutation.isPending}
-                                          onClick={() => {
-                                            const cost = parseInt(editItemCost.replace(/[^0-9]/g, ""), 10);
-                                            if (!editItemName.trim() || isNaN(cost) || cost < 0) return;
-                                            updateItemMutation.mutate({ id: item.id!, name: editItemName.trim(), cost, paid: editItemPaid });
-                                          }}
-                                        >
-                                          Save
-                                        </Button>
-                                        <Button
-                                          data-testid={`button-cancel-edit-item-${item.id}`}
-                                          size="sm"
-                                          variant="ghost"
-                                          className="h-7 text-[11px] px-3 rounded-full"
-                                          onClick={() => setEditingItemId(null)}
-                                        >
-                                          Cancel
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div key={item.id ?? idx} className="flex items-center justify-between bg-card py-4 px-5 rounded-xl border border-border text-sm shadow-sm group hover:border-primary/30 transition-colors">
-                                    <div className="font-bold text-foreground">{item.name}</div>
-                                    <div className="flex items-center gap-4">
-                                      <div className="font-extrabold text-primary">${item.cost.toLocaleString()}</div>
-                                      <div className="w-16 flex justify-end">
-                                        {item.paid ? (
-                                          <Badge className="bg-green-100 text-green-800 border-green-200 text-[10px] font-bold py-1 px-3 shadow-none">
-                                            PAID
-                                          </Badge>
-                                        ) : (
-                                          <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40 text-[10px] font-bold py-1 px-3 shadow-none">
-                                            DUE
-                                          </Badge>
-                                        )}
-                                      </div>
-                                      {useApi && item.id && (
-                                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                          <button
-                                            data-testid={`button-edit-item-${item.id}`}
-                                            className="p-1.5 rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-primary"
-                                            title="Edit item"
-                                            onClick={() => {
-                                              setEditingItemId(item.id!);
-                                              setEditItemName(item.name);
-                                              setEditItemCost(String(item.cost));
-                                              setEditItemPaid(item.paid);
-                                            }}
-                                          >
-                                            <Pencil className="w-3.5 h-3.5" />
-                                          </button>
-                                          <button
-                                            data-testid={`button-delete-item-${item.id}`}
-                                            className="p-1.5 rounded-full hover:bg-red-50 transition-colors text-muted-foreground hover:text-red-600"
-                                            title="Delete item"
-                                            disabled={deleteItemMutation.isPending}
-                                            onClick={() => deleteItemMutation.mutate(item.id!)}
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </button>
-                                        </div>
+                                <div key={idx} className="flex items-center justify-between bg-card py-4 px-5 rounded-xl border border-border text-sm shadow-sm group hover:border-primary/30 transition-colors">
+                                  <div className="font-bold text-foreground">{item.name}</div>
+                                  <div className="flex items-center gap-6">
+                                    <div className="font-extrabold text-primary">${item.cost.toLocaleString()}</div>
+                                    <div className="w-20 flex justify-end">
+                                      {item.paid ? (
+                                        <Badge className="bg-green-100 text-green-800 border-green-200 text-[10px] font-bold py-1 px-3 shadow-none">
+                                          PAID
+                                        </Badge>
+                                      ) : (
+                                        <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40 text-[10px] font-bold py-1 px-3 shadow-none">
+                                          DUE
+                                        </Badge>
                                       )}
                                     </div>
                                   </div>
-                                )
+                                </div>
                               ))}
                             </div>
                           ) : (
@@ -725,83 +603,11 @@ export default function Dashboard() {
                               No entries in this category yet.
                             </div>
                           )}
-
-                          {addingItemCat === cat.name ? (
-                            <div className="bg-card border border-primary/20 rounded-xl p-4 space-y-3 mt-2">
-                              <div className="flex flex-col sm:flex-row gap-2">
-                                <Input
-                                  data-testid="input-new-item-name"
-                                  className="h-8 text-sm flex-1"
-                                  placeholder="Item name"
-                                  value={newItemName}
-                                  autoFocus
-                                  onChange={(e) => setNewItemName(e.target.value)}
-                                  onKeyDown={(e) => { if (e.key === "Escape") { setAddingItemCat(null); setNewItemName(""); setNewItemCost(""); setNewItemPaid(false); } }}
-                                />
-                                <Input
-                                  data-testid="input-new-item-cost"
-                                  className="h-8 text-sm w-28"
-                                  placeholder="Cost"
-                                  value={newItemCost}
-                                  onChange={(e) => setNewItemCost(e.target.value)}
-                                />
-                              </div>
-                              <div className="flex items-center justify-between">
-                                <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                                  <Switch
-                                    data-testid="switch-new-item-paid"
-                                    checked={newItemPaid}
-                                    onCheckedChange={setNewItemPaid}
-                                  />
-                                  Mark as Paid
-                                </label>
-                                <div className="flex gap-2">
-                                  <Button
-                                    data-testid="button-save-new-item"
-                                    size="sm"
-                                    className="h-7 text-[11px] px-4 rounded-full"
-                                    disabled={addItemMutation.isPending}
-                                    onClick={() => {
-                                      if (demoGuard()) return;
-                                      const cost = parseInt(newItemCost.replace(/[^0-9]/g, ""), 10);
-                                      if (!newItemName.trim() || isNaN(cost) || cost < 0) return;
-                                      if (!cat.id) return;
-                                      addItemMutation.mutate({ categoryId: cat.id, name: newItemName.trim(), cost, paid: newItemPaid });
-                                    }}
-                                  >
-                                    Save
-                                  </Button>
-                                  <Button
-                                    data-testid="button-cancel-new-item"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 text-[11px] px-3 rounded-full"
-                                    onClick={() => { setAddingItemCat(null); setNewItemName(""); setNewItemCost(""); setNewItemPaid(false); }}
-                                  >
-                                    Cancel
-                                  </Button>
-                                </div>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex justify-center pt-2">
-                              <Button
-                                data-testid={`button-add-item-${cat.name}`}
-                                variant="default"
-                                size="sm"
-                                className="text-[10px] font-bold rounded-full h-9 uppercase tracking-[0.15em] px-6"
-                                onClick={() => {
-                                  if (demoGuard()) return;
-                                  setAddingItemCat(cat.name);
-                                  setNewItemName("");
-                                  setNewItemCost("");
-                                  setNewItemPaid(false);
-                                }}
-                              >
-                                + Add New Line Item
-                              </Button>
-                            </div>
-                          )}
+                          <div className="flex justify-center pt-2">
+                            <Button variant="default" size="sm" className="text-[10px] font-bold rounded-full h-9 uppercase tracking-[0.15em] px-6">
+                              + Add New Line Item
+                            </Button>
+                          </div>
                         </div>
                       )}
                     </div>
