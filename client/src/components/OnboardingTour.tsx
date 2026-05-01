@@ -92,14 +92,15 @@ export function OnboardingTour() {
   const Icon = current.icon;
   const isLast = step === STEPS.length - 1;
 
-  const dismiss = () => {
+  const dismiss = (redirectToBuilder = false) => {
     localStorage.setItem(TOUR_KEY, "true");
     setVisible(false);
+    if (redirectToBuilder) setLocation("/builder");
   };
 
   const handleNext = () => {
     if (isLast) {
-      dismiss();
+      dismiss(true);
     } else {
       setStep((s) => s + 1);
     }

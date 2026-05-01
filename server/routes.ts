@@ -432,6 +432,14 @@ export async function registerRoutes(
     } catch (err) { next(err); }
   });
 
+  // DELETE /api/budget/categories — wipe all categories for the authenticated user (used by Builder to replace)
+  app.delete("/api/budget/categories", requireAuth, async (req, res, next) => {
+    try {
+      await storage.deleteAllBudgetCategories(userId(req));
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
   // ── Budget Items ────────────────────────────────────────────────────────────
 
   app.get("/api/budget/items", requireAuth, async (req, res, next) => {

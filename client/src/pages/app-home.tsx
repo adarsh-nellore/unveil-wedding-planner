@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { AITipsCard } from "@/components/AITipsCard";
 import { getSavingsTips } from "@/lib/ai-helper";
+import { useQuery } from "@tanstack/react-query";
 
 // ─── Demo data ────────────────────────────────────────────────────────────────
 
@@ -84,8 +85,93 @@ const TASK_STATUSES = ["To Do", "In Progress", "Done"] as const;
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+// ─── API types ────────────────────────────────────────────────────────────────
+
+type ApiCategory = { id: string; name: string; target: number; sortOrder: number };
+type ApiItem = { id: string; categoryId: string; name: string; cost: number; paid: boolean };
+type ApiPayment = { id: string; date: string; label: string; amount: string; paid: boolean; sortOrder: number };
+type ApiMilestone = { id: string; label: string; timeframe: string; done: boolean; sortOrder: number };
+
 export default function AppHome() {
-  const { user } = useAuth();
+  const { user, isDemoMode } = useAuth();
+  const useApi = !!user && !isDemoMode;
+
+  const { data: apiCategories = [] } = useQuery<ApiCategory[]>({
+    queryKey: ["/api/budget/categories"],
+    enabled: useApi,
+  });
+
+  const { data: apiItems = [] } = useQuery<ApiItem[]>({
+    queryKey: ["/api/budget/items"],
+    enabled: useApi,
+  });
+
+  const { data: apiPayments = [] } = useQuery<ApiPayment[]>({
+    queryKey: ["/api/payments"],
+    enabled: useApi,
+  });
+
+  const { data: apiMilestones = [] } = useQuery<ApiMilestone[]>({
+    queryKey: ["/api/milestones"],
+    enabled: useApi,
+  });
+
+  const liveBudgetCategories = apiCategories.map((cat) => {
+    const spent = apiItems
+      .filter((i) => i.categoryId === cat.id)
+      .reduce((sum, i) => sum + i.cost, 0);
+    const status: "over" | "under" | "on_target" | "pending" =
+      spent === 0 ? "pending" :
+      spent > cat.target ? "over" :
+      spent === cat.target ? "on_target" : "under";
+    return { name: cat.name, spent, target: cat.target, status };
+  });
+
+  function parsePaymentDate(s: string): number {
+    let d = new Date(s);
+    if (!isNaN(d.getTime())) return d.getTime();
+    const thisYear = new Date().getFullYear();
+    d = new Date(`${s} ${thisYear}`);
+    if (!isNaN(d.getTime())) return d.getTime();
+    d = new Date(`${s} ${thisYear + 1}`);
+    if (!isNaN(d.getTime())) return d.getTime();
+    return 0;
+  }
+
+  const liveUpcomingPayments = apiPayments
+    .filter((p) => !p.paid)
+    .sort((a, b) => {
+      const da = parsePaymentDate(a.date);
+      const db2 = parsePaymentDate(b.date);
+      if (da && db2) return da - db2;
+      return a.sortOrder - b.sortOrder;
+    })
+    .slice(0, 3)
+    .map((p) => ({ date: p.date, label: p.label, amount: p.amount, urgent: false }));
+
+  const nextMilestone = [...apiMilestones].sort((a, b) => a.sortOrder - b.sortOrder).find((m) => !m.done);
+  const liveFocusOfWeek = nextMilestone
+    ? {
+        title: nextMilestone.label,
+        description: "This is your next planning milestone — staying on top of it keeps your timeline on track.",
+        action: "View Planning",
+        href: "/planning",
+      }
+    : {
+        title: "You're all caught up!",
+        description: "All milestones are complete. Check your vendor list or review the budget dashboard.",
+        action: "View Dashboard",
+        href: "/dashboard",
+      };
+
+  const budgetCategoriesToShow = useApi ? liveBudgetCategories : BUDGET_CATEGORIES;
+  const paymentsToShow = useApi ? liveUpcomingPayments : UPCOMING_PAYMENTS;
+  const focusToShow = useApi ? liveFocusOfWeek : FOCUS_OF_WEEK;
+
+  const completedMilestones = useApi ? apiMilestones.filter((m) => m.done).length : 3;
+  const totalMilestones = useApi ? apiMilestones.length : 20;
+  const isOnTrack = budgetCategoriesToShow.every((c) => c.status !== "over");
+
   const [selectedMood, setSelectedMood] = useState<string | null>(null);
   const [feelingInput, setFeelingInput] = useState("");
   const [feelingSubmitted, setFeelingSubmitted] = useState(false);
@@ -111,19 +197,28 @@ export default function AppHome() {
                 <Home className="w-4 h-4" />
                 <span className="text-sm uppercase tracking-wider font-semibold">Main</span>
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}</h1>
+              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}</h1>
               <div className="flex items-center gap-2 mt-3 opacity-80">
                 <Calendar className="w-4 h-4 shrink-0" />
                 <span className="text-lg">{daysUntil} days to go · June 14, 2027</span>
               </div>
             </div>
-            <div className="bg-emerald-400/20 border border-emerald-300/40 rounded-2xl px-6 py-4 backdrop-blur-sm">
+            <div className={cn(
+              "rounded-2xl px-6 py-4 backdrop-blur-sm",
+              isOnTrack
+                ? "bg-emerald-400/20 border border-emerald-300/40"
+                : "bg-amber-400/20 border border-amber-300/40"
+            )}>
               <div className="flex items-center gap-2 mb-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block shrink-0" />
-                <span className="text-sm font-semibold opacity-90">You're on track!</span>
+                <span className={cn("w-2 h-2 rounded-full inline-block shrink-0", isOnTrack ? "bg-emerald-400" : "bg-amber-400")} />
+                <span className="text-sm font-semibold opacity-90">
+                  {isOnTrack ? "You're on track!" : "Needs attention"}
+                </span>
               </div>
               <p className="text-xs opacity-70 leading-relaxed max-w-[200px]">
-                3 of 20 milestones done. Next up: book florist & decor.
+                {totalMilestones > 0
+                  ? `${completedMilestones} of ${totalMilestones} milestones done.${nextMilestone ? ` Next: ${nextMilestone.label.toLowerCase()}.` : " All done!"}`
+                  : "Start building your plan in Milestones."}
               </p>
             </div>
           </div>
@@ -134,14 +229,14 @@ export default function AppHome() {
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Focus of the Week</p>
-              <h2 className="text-xl font-serif font-bold text-foreground">{FOCUS_OF_WEEK.title}</h2>
+              <h2 className="text-xl font-serif font-bold text-foreground">{focusToShow.title}</h2>
               <p className="text-sm text-muted-foreground leading-relaxed max-w-xl">
-                {FOCUS_OF_WEEK.description}
+                {focusToShow.description}
               </p>
             </div>
-            <Link href={FOCUS_OF_WEEK.href}>
+            <Link href={focusToShow.href}>
               <Button size="sm" className="rounded-full gap-1.5 shrink-0 whitespace-nowrap">
-                {FOCUS_OF_WEEK.action} <ArrowRight className="w-3.5 h-3.5" />
+                {focusToShow.action} <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </Link>
           </div>
@@ -256,7 +351,11 @@ export default function AppHome() {
               </Link>
             </div>
             <div className="divide-y divide-border/50">
-              {UPCOMING_PAYMENTS.map((p, i) => (
+              {paymentsToShow.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-4 text-center italic">
+                  No upcoming payments yet. Add them in the Dashboard.
+                </p>
+              ) : paymentsToShow.map((p, i) => (
                 <div key={i} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
                   <div>
                     <div className="flex items-center gap-2">
@@ -307,8 +406,13 @@ export default function AppHome() {
               Full view <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
+          {budgetCategoriesToShow.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center italic">
+              Complete the Budget Builder to see your categories here.
+            </p>
+          ) : null}
           <div className="space-y-4">
-            {BUDGET_CATEGORIES.map((cat) => {
+            {budgetCategoriesToShow.map((cat) => {
               const pct = cat.target > 0 ? Math.min((cat.spent / cat.target) * 100, 100) : 0;
               const barColor =
                 cat.status === "over"      ? "bg-amber-300/70" :

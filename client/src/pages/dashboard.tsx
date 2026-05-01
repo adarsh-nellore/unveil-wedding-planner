@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import {
   AlertCircle, ChevronDown, ChevronUp, CheckCircle2, Circle, X,
-  Sparkles, Lock, Unlock, Users, HardDrive, Download, XCircle, Heart
+  Sparkles, Lock, Unlock, Users, HardDrive, Download, XCircle, Heart,
+  Pencil, Trash2
 } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -111,7 +112,7 @@ export default function Dashboard() {
     }
     return false;
   };
-  const seededRef = useRef(false);
+  const seededRef = useRef(false); // only used in demo mode fallback
 
   // ── Budget from API ─────────────────────────────────────────────────────
   const { data: budgetData } = useQuery<{ totalBudget: number }>({
@@ -127,7 +128,7 @@ export default function Dashboard() {
 
   // ── Budget categories from API ──────────────────────────────────────────
   type ApiCategory = { id: string; name: string; target: number; sortOrder: number };
-  const { data: apiCategories = [] } = useQuery<ApiCategory[]>({
+  const { data: apiCategories = [], isFetched: categoriesFetched } = useQuery<ApiCategory[]>({
     queryKey: ["/api/budget/categories"],
     enabled: useApi,
   });
@@ -145,53 +146,81 @@ export default function Dashboard() {
     enabled: useApi,
   });
 
-  // Seed categories + items on first load
-  useEffect(() => {
-    if (!useApi || seededRef.current || apiCategories.length > 0) return;
-    seededRef.current = true;
-    const seedCategories = async () => {
-      const res = await apiRequest("POST", "/api/budget/categories",
-        CATEGORIES_INIT.map((c, i) => ({ name: c.name, target: c.target, sortOrder: i }))
-      ).then((r) => r.json() as Promise<ApiCategory[]>);
-      for (const cat of res) {
-        const src = CATEGORIES_INIT.find((c) => c.name === cat.name);
-        if (!src) continue;
-        for (const item of src.items) {
-          await apiRequest("POST", "/api/budget/items", {
-            categoryId: cat.id,
-            name: item.name,
-            cost: item.cost,
-            paid: item.paid,
-          });
-        }
-      }
-      queryClient.invalidateQueries({ queryKey: ["/api/budget/categories"] });
+  const addItemMutation = useMutation({
+    mutationFn: ({ categoryId, name, cost, paid }: { categoryId: string; name: string; cost: number; paid: boolean }) =>
+      apiRequest("POST", "/api/budget/items", { categoryId, name, cost, paid }).then((r) => r.json()),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] });
-    };
-    seedCategories();
-  }, [useApi, apiCategories.length]); // eslint-disable-line react-hooks/exhaustive-deps
+      setAddingItemCat(null);
+      setNewItemName("");
+      setNewItemCost("");
+      setNewItemPaid(false);
+    },
+    onError: () => toast({ title: "Failed to add item", variant: "destructive" }),
+  });
 
-  // Merge API data into the CATEGORIES_INIT shape for rendering
-  const categories = CATEGORIES_INIT.map((c) => {
-    if (!useApi) return c;
-    const apiCat = apiCategories.find((a) => a.name === c.name);
-    const items = apiCat
-      ? apiItems
-          .filter((i) => i.categoryId === apiCat.id)
-          .map((i) => ({ name: i.name, cost: i.cost, paid: i.paid }))
-      : c.items;
-    const actual = items.reduce((sum, i) => sum + i.cost, 0);
-    const target = apiCat?.target ?? c.target;
-    const percentage = target > 0 ? Math.round((actual / target) * 100) : 0;
-    const status = actual === 0 ? "pending" : actual > target ? "over" : actual === target ? "on_target" : "under";
-    return { ...c, target, actual, items, percentage, status };
+  const updateItemMutation = useMutation({
+    mutationFn: ({ id, name, cost, paid }: { id: string; name: string; cost: number; paid: boolean }) =>
+      apiRequest("PUT", `/api/budget/items/${id}`, { name, cost, paid }).then((r) => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] });
+      setEditingItemId(null);
+    },
+    onError: () => toast({ title: "Failed to update item", variant: "destructive" }),
+  });
+
+  const deleteItemMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest("DELETE", `/api/budget/items/${id}`).then((r) => r.json()),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] }),
+    onError: () => toast({ title: "Failed to delete item", variant: "destructive" }),
+  });
+
+  // Seeding removed — real users build their categories via the Budget Builder wizard.
+
+  // Build categories: real users use live API data; demo users get CATEGORIES_INIT
+  type CategoryShape = { id?: string; name: string; target: number; actual: number; items: { id?: string; name: string; cost: number; paid: boolean }[]; percentage: number; status: string };
+  const categories: CategoryShape[] = useApi
+    ? apiCategories
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((apiCat) => {
+          const items = apiItems
+            .filter((i) => i.categoryId === apiCat.id)
+            .map((i) => ({ id: i.id, name: i.name, cost: i.cost, paid: i.paid }));
+          const actual = items.reduce((sum, i) => sum + i.cost, 0);
+          const target = apiCat.target;
+          const percentage = target > 0 ? Math.round((actual / target) * 100) : 0;
+          const status: string = actual === 0 ? "pending" : actual > target ? "over" : actual === target ? "on_target" : "under";
+          return { id: apiCat.id, name: apiCat.name, target, actual, items, percentage, status };
+        })
+    : CATEGORIES_INIT;
+
+  // ── Payments from API ───────────────────────────────────────────────────
+  type ApiPayment = { id: string; date: string; label: string; amount: string; paid: boolean; sortOrder: number };
+  const { data: apiPayments = [] } = useQuery<ApiPayment[]>({
+    queryKey: ["/api/payments"],
+    enabled: useApi,
   });
 
   const totalInvested = categories.reduce((sum, c) => sum + c.actual, 0);
 
-  // Existing state
-  const [showAlert, setShowAlert] = useState(true);
+  // Dynamic status — only alert when >10% over target
+  const overCategories = categories.filter((c) => c.percentage > 110);
+  const isOnTrack = overCategories.length === 0;
+
+  // Per-insight dismiss state
+  const [dismissedInsights, setDismissedInsights] = useState<string[]>([]);
+  const visibleInsights = overCategories.filter((c) => !dismissedInsights.includes(c.name));
+
   const [expandedCats, setExpandedCats] = useState<string[]>(["Venue & Catering"]);
+  const autoExpandedRef = useRef(false);
+  useEffect(() => {
+    if (!autoExpandedRef.current && apiCategories.length > 0) {
+      autoExpandedRef.current = true;
+      setExpandedCats([apiCategories[0].name]);
+    }
+  }, [apiCategories]);
   const [overallBudget, setOverallBudget] = useState([65000]);
 
   // Sync budget from API on load
@@ -215,13 +244,30 @@ export default function Dashboard() {
     Object.fromEntries(CATEGORIES_INIT.map((c) => [c.name, String(c.target)]))
   );
 
-  // Sync category targets from API
+  // Sync category targets + lock state from API
   useEffect(() => {
     if (apiCategories.length > 0) {
       setCatTargets(Object.fromEntries(apiCategories.map((c) => [c.name, c.target])));
       setCatEditVal(Object.fromEntries(apiCategories.map((c) => [c.name, String(c.target)])));
+      setCatLocked((prev) => {
+        const next = { ...prev };
+        for (const c of apiCategories) {
+          if (!(c.name in next)) next[c.name] = true;
+        }
+        return next;
+      });
     }
   }, [apiCategories]);
+
+  // Item add/edit state
+  const [addingItemCat, setAddingItemCat] = useState<string | null>(null);
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemCost, setNewItemCost] = useState("");
+  const [newItemPaid, setNewItemPaid] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editItemName, setEditItemName] = useState("");
+  const [editItemCost, setEditItemCost] = useState("");
+  const [editItemPaid, setEditItemPaid] = useState(false);
 
   // Tradeoffs
   const [showTradeoffs, setShowTradeoffs] = useState(true);
@@ -298,14 +344,24 @@ export default function Dashboard() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60 mb-3">Budget Dashboard</p>
                 <div className="flex items-center gap-2 mb-3">
-                  <span className="inline-flex items-center gap-1.5 bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
-                    On Track
-                  </span>
+                  {isOnTrack ? (
+                    <span className="inline-flex items-center gap-1.5 bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+                      On Track
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
+                      Needs Attention
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 mb-4">
                   <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-serif leading-tight text-white">
-                    You're on track,<br />{user?.yourName || "Partner 1"} & {user?.partnerName || "Partner 2"}.
+                    {isOnTrack
+                      ? <>You're on track,<br />{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}.</>
+                      : <>{overCategories.length} {overCategories.length === 1 ? "category" : "categories"} over budget,<br />let's fix it.</>
+                    }
                   </h1>
                   <Button
                     variant="secondary"
@@ -365,19 +421,97 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* ── Smart Insight Alert ── */}
-        {showAlert && (
-          <div className="bg-accent px-6 py-5 rounded-2xl border border-accent flex items-center justify-between group animate-in slide-in-from-top-4 shadow-md">
-            <div className="flex items-center gap-4 text-accent-foreground">
-              <AlertCircle className="w-6 h-6 shrink-0" />
-              <div className="flex flex-col">
-                <span className="font-bold text-lg">Smart Insight</span>
-                <span className="text-sm font-medium">Your catering is trending 8% over. Consider reallocating from your $5k Decor buffer.</span>
+        {/* ── Smart Insight Alerts ── */}
+        {visibleInsights.map((cat) => {
+          const pct = cat.percentage;
+          const over = cat.actual - cat.target;
+          return (
+            <div key={cat.name} className="bg-accent px-6 py-5 rounded-2xl border border-accent flex items-center justify-between group animate-in slide-in-from-top-4 shadow-md">
+              <div className="flex items-center gap-4 text-accent-foreground">
+                <AlertCircle className="w-6 h-6 shrink-0" />
+                <div className="flex flex-col">
+                  <span className="font-bold text-lg">Smart Insight</span>
+                  <span className="text-sm font-medium">
+                    {cat.name} is {pct}% of target — ${over.toLocaleString()} over budget. Consider adjusting the target or reducing line items.
+                  </span>
+                </div>
               </div>
+              <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, cat.name])} className="rounded-full hover:bg-black/10 w-10 h-10 text-accent-foreground">
+                <X className="w-5 h-5" />
+              </Button>
             </div>
-            <Button variant="ghost" size="icon" onClick={() => setShowAlert(false)} className="rounded-full hover:bg-black/10 w-10 h-10 text-accent-foreground">
-              <X className="w-5 h-5" />
-            </Button>
+          );
+        })}
+        {/* Neutral insights — zero-spend categories awaiting quotes */}
+        {categories
+          .filter((c) => c.actual === 0 && !dismissedInsights.includes(`neutral-${c.name}`))
+          .map((cat) => (
+            <div key={`neutral-${cat.name}`} className="bg-muted border border-border px-6 py-5 rounded-2xl flex items-center justify-between shadow-sm animate-in slide-in-from-top-4">
+              <div className="flex items-center gap-4 text-muted-foreground">
+                <Circle className="w-6 h-6 shrink-0" />
+                <div className="flex flex-col">
+                  <span className="font-bold text-lg text-foreground">No spend yet — {cat.name}</span>
+                  <span className="text-sm font-medium">
+                    ${cat.target.toLocaleString()} budgeted with no items added. Add line items once you have quotes.
+                  </span>
+                </div>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, `neutral-${cat.name}`])} className="rounded-full hover:bg-black/5 w-10 h-10 text-muted-foreground">
+                <X className="w-5 h-5" />
+              </Button>
+            </div>
+          ))}
+        {/* Green on-track cards — per category within 90-110% of target */}
+        {categories
+          .filter((c) => c.actual > 0 && c.percentage >= 90 && c.percentage <= 110 && !dismissedInsights.includes(`ontarget-${c.name}`))
+          .map((cat) => (
+            <div key={`ontarget-${cat.name}`} className="bg-emerald-50 border border-emerald-200 px-6 py-5 rounded-2xl flex items-center justify-between shadow-sm animate-in slide-in-from-top-4">
+              <div className="flex items-center gap-4 text-emerald-700">
+                <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-500" />
+                <div className="flex flex-col">
+                  <span className="font-bold text-lg text-emerald-900">On track — {cat.name}</span>
+                  <span className="text-sm font-medium text-emerald-700">
+                    ${cat.actual.toLocaleString()} of ${cat.target.toLocaleString()} ({cat.percentage}%). Right on budget — great work!
+                  </span>
+                </div>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, `ontarget-${cat.name}`])} className="rounded-full hover:bg-emerald-100 w-10 h-10 text-emerald-600">
+                <X className="w-5 h-5" />
+              </Button>
+            </div>
+          ))}
+        {/* Blue under-budget cards — per category with spend but significant headroom */}
+        {categories
+          .filter((c) => c.actual > 0 && c.percentage < 90 && !dismissedInsights.includes(`under-${c.name}`))
+          .map((cat) => {
+            const saved = cat.target - cat.actual;
+            return (
+              <div key={`under-${cat.name}`} className="bg-blue-50 border border-blue-200 px-6 py-5 rounded-2xl flex items-center justify-between shadow-sm animate-in slide-in-from-top-4">
+                <div className="flex items-center gap-4 text-blue-700">
+                  <Sparkles className="w-6 h-6 shrink-0 text-blue-500" />
+                  <div className="flex flex-col">
+                    <span className="font-bold text-lg text-blue-900">Budget buffer — {cat.name}</span>
+                    <span className="text-sm font-medium">
+                      ${saved.toLocaleString()} under target. Consider reallocating the surplus to a higher-priority category.
+                    </span>
+                  </div>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setDismissedInsights((prev) => [...prev, `under-${cat.name}`])} className="rounded-full hover:bg-blue-100 w-10 h-10 text-blue-600">
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
+            );
+          })}
+        {/* On-track positive insight — show when all categories are within budget and there's at least some spend */}
+        {isOnTrack && visibleInsights.length === 0 && categories.some((c) => c.actual > 0) && (
+          <div className="bg-emerald-50 border border-emerald-200 px-6 py-5 rounded-2xl flex items-center gap-4 shadow-sm animate-in slide-in-from-top-4">
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+            <div className="flex flex-col">
+              <span className="font-bold text-lg text-emerald-800">Looking good!</span>
+              <span className="text-sm font-medium text-emerald-700">
+                All categories are within their targets. Keep it up — you're on track for your budget.
+              </span>
+            </div>
           </div>
         )}
 
@@ -388,9 +522,21 @@ export default function Dashboard() {
               <div className="flex justify-between items-center px-2">
                 <h2 className="text-2xl font-serif font-bold text-foreground tracking-tight">Budget Categories</h2>
                 <Badge variant="secondary" className="bg-secondary text-secondary-foreground text-[10px] uppercase tracking-widest px-3 py-1 font-bold">
-                  5 Categories Total
+                  {categories.length} {categories.length === 1 ? "Category" : "Categories"} Total
                 </Badge>
               </div>
+
+              {useApi && categories.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-border bg-muted/30 p-12 text-center space-y-4">
+                  <p className="text-lg font-semibold text-foreground">No budget categories yet</p>
+                  <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                    Use the Budget Builder to set your total budget and choose vendor categories — they'll appear here instantly.
+                  </p>
+                  <Link href="/builder">
+                    <Button className="rounded-full px-6 mt-2">Start Budget Builder</Button>
+                  </Link>
+                </div>
+              )}
 
               <div className="space-y-4">
                 {categories.map((cat) => {
@@ -474,23 +620,104 @@ export default function Dashboard() {
                           {cat.items.length > 0 ? (
                             <div className="space-y-3">
                               {cat.items.map((item, idx) => (
-                                <div key={idx} className="flex items-center justify-between bg-card py-4 px-5 rounded-xl border border-border text-sm shadow-sm group hover:border-primary/30 transition-colors">
-                                  <div className="font-bold text-foreground">{item.name}</div>
-                                  <div className="flex items-center gap-6">
-                                    <div className="font-extrabold text-primary">${item.cost.toLocaleString()}</div>
-                                    <div className="w-20 flex justify-end">
-                                      {item.paid ? (
-                                        <Badge className="bg-green-100 text-green-800 border-green-200 text-[10px] font-bold py-1 px-3 shadow-none">
-                                          PAID
-                                        </Badge>
-                                      ) : (
-                                        <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40 text-[10px] font-bold py-1 px-3 shadow-none">
-                                          DUE
-                                        </Badge>
+                                editingItemId && editingItemId === item.id ? (
+                                  <div key={item.id ?? idx} className="bg-card py-3 px-4 rounded-xl border border-primary/30 text-sm shadow-sm space-y-3">
+                                    <div className="flex flex-col sm:flex-row gap-2">
+                                      <Input
+                                        data-testid={`input-edit-item-name-${item.id}`}
+                                        className="h-8 text-sm flex-1"
+                                        placeholder="Item name"
+                                        value={editItemName}
+                                        onChange={(e) => setEditItemName(e.target.value)}
+                                      />
+                                      <Input
+                                        data-testid={`input-edit-item-cost-${item.id}`}
+                                        className="h-8 text-sm w-28"
+                                        placeholder="Cost"
+                                        value={editItemCost}
+                                        onChange={(e) => setEditItemCost(e.target.value)}
+                                      />
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                      <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+                                        <Switch
+                                          data-testid={`switch-edit-item-paid-${item.id}`}
+                                          checked={editItemPaid}
+                                          onCheckedChange={setEditItemPaid}
+                                        />
+                                        Mark as Paid
+                                      </label>
+                                      <div className="flex gap-2">
+                                        <Button
+                                          data-testid={`button-save-edit-item-${item.id}`}
+                                          size="sm"
+                                          className="h-7 text-[11px] px-4 rounded-full"
+                                          disabled={updateItemMutation.isPending}
+                                          onClick={() => {
+                                            const cost = parseInt(editItemCost.replace(/[^0-9]/g, ""), 10);
+                                            if (!editItemName.trim() || isNaN(cost) || cost < 0) return;
+                                            updateItemMutation.mutate({ id: item.id!, name: editItemName.trim(), cost, paid: editItemPaid });
+                                          }}
+                                        >
+                                          Save
+                                        </Button>
+                                        <Button
+                                          data-testid={`button-cancel-edit-item-${item.id}`}
+                                          size="sm"
+                                          variant="ghost"
+                                          className="h-7 text-[11px] px-3 rounded-full"
+                                          onClick={() => setEditingItemId(null)}
+                                        >
+                                          Cancel
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div key={item.id ?? idx} className="flex items-center justify-between bg-card py-4 px-5 rounded-xl border border-border text-sm shadow-sm group hover:border-primary/30 transition-colors">
+                                    <div className="font-bold text-foreground">{item.name}</div>
+                                    <div className="flex items-center gap-4">
+                                      <div className="font-extrabold text-primary">${item.cost.toLocaleString()}</div>
+                                      <div className="w-16 flex justify-end">
+                                        {item.paid ? (
+                                          <Badge className="bg-green-100 text-green-800 border-green-200 text-[10px] font-bold py-1 px-3 shadow-none">
+                                            PAID
+                                          </Badge>
+                                        ) : (
+                                          <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40 text-[10px] font-bold py-1 px-3 shadow-none">
+                                            DUE
+                                          </Badge>
+                                        )}
+                                      </div>
+                                      {useApi && item.id && (
+                                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                          <button
+                                            data-testid={`button-edit-item-${item.id}`}
+                                            className="p-1.5 rounded-full hover:bg-muted transition-colors text-muted-foreground hover:text-primary"
+                                            title="Edit item"
+                                            onClick={() => {
+                                              setEditingItemId(item.id!);
+                                              setEditItemName(item.name);
+                                              setEditItemCost(String(item.cost));
+                                              setEditItemPaid(item.paid);
+                                            }}
+                                          >
+                                            <Pencil className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            data-testid={`button-delete-item-${item.id}`}
+                                            className="p-1.5 rounded-full hover:bg-red-50 transition-colors text-muted-foreground hover:text-red-600"
+                                            title="Delete item"
+                                            disabled={deleteItemMutation.isPending}
+                                            onClick={() => deleteItemMutation.mutate(item.id!)}
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
                                       )}
                                     </div>
                                   </div>
-                                </div>
+                                )
                               ))}
                             </div>
                           ) : (
@@ -498,11 +725,83 @@ export default function Dashboard() {
                               No entries in this category yet.
                             </div>
                           )}
-                          <div className="flex justify-center pt-2">
-                            <Button variant="default" size="sm" className="text-[10px] font-bold rounded-full h-9 uppercase tracking-[0.15em] px-6">
-                              + Add New Line Item
-                            </Button>
-                          </div>
+
+                          {addingItemCat === cat.name ? (
+                            <div className="bg-card border border-primary/20 rounded-xl p-4 space-y-3 mt-2">
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <Input
+                                  data-testid="input-new-item-name"
+                                  className="h-8 text-sm flex-1"
+                                  placeholder="Item name"
+                                  value={newItemName}
+                                  autoFocus
+                                  onChange={(e) => setNewItemName(e.target.value)}
+                                  onKeyDown={(e) => { if (e.key === "Escape") { setAddingItemCat(null); setNewItemName(""); setNewItemCost(""); setNewItemPaid(false); } }}
+                                />
+                                <Input
+                                  data-testid="input-new-item-cost"
+                                  className="h-8 text-sm w-28"
+                                  placeholder="Cost"
+                                  value={newItemCost}
+                                  onChange={(e) => setNewItemCost(e.target.value)}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+                                  <Switch
+                                    data-testid="switch-new-item-paid"
+                                    checked={newItemPaid}
+                                    onCheckedChange={setNewItemPaid}
+                                  />
+                                  Mark as Paid
+                                </label>
+                                <div className="flex gap-2">
+                                  <Button
+                                    data-testid="button-save-new-item"
+                                    size="sm"
+                                    className="h-7 text-[11px] px-4 rounded-full"
+                                    disabled={addItemMutation.isPending}
+                                    onClick={() => {
+                                      if (demoGuard()) return;
+                                      const cost = parseInt(newItemCost.replace(/[^0-9]/g, ""), 10);
+                                      if (!newItemName.trim() || isNaN(cost) || cost < 0) return;
+                                      if (!cat.id) return;
+                                      addItemMutation.mutate({ categoryId: cat.id, name: newItemName.trim(), cost, paid: newItemPaid });
+                                    }}
+                                  >
+                                    Save
+                                  </Button>
+                                  <Button
+                                    data-testid="button-cancel-new-item"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 text-[11px] px-3 rounded-full"
+                                    onClick={() => { setAddingItemCat(null); setNewItemName(""); setNewItemCost(""); setNewItemPaid(false); }}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex justify-center pt-2">
+                              <Button
+                                data-testid={`button-add-item-${cat.name}`}
+                                variant="default"
+                                size="sm"
+                                className="text-[10px] font-bold rounded-full h-9 uppercase tracking-[0.15em] px-6"
+                                onClick={() => {
+                                  if (demoGuard()) return;
+                                  setAddingItemCat(cat.name);
+                                  setNewItemName("");
+                                  setNewItemCost("");
+                                  setNewItemPaid(false);
+                                }}
+                              >
+                                + Add New Line Item
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -607,21 +906,34 @@ export default function Dashboard() {
             <div className="bg-secondary p-8 rounded-3xl border border-border space-y-6 shadow-md">
               <h3 className="font-serif font-bold text-2xl text-foreground tracking-tight">Payment Timeline</h3>
               <div className="space-y-8 pt-4 relative">
-                <div className="absolute left-1.5 top-8 bottom-8 w-[2px] bg-primary/20" />
-                {[
-                  { date: "Mar 15", label: "DJ Final Balance", amount: "$3,000", done: false },
-                  { date: "Apr 02", label: "Catering 50% Milestone", amount: "$6,250", done: false },
-                  { date: "May 20", label: "Florist Retainer", amount: "$1,500", done: false },
-                ].map((p, i) => (
-                  <div key={i} className="flex gap-5 relative z-10">
-                    <div className="w-3.5 h-3.5 rounded-full bg-primary mt-1.5 ring-4 ring-primary/10 shadow-sm" />
-                    <div className="space-y-1">
-                      <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-[0.2em]">{p.date}</p>
-                      <p className="text-base font-bold text-foreground leading-tight">{p.label}</p>
-                      <p className="text-sm text-primary font-extrabold opacity-70">{p.amount}</p>
-                    </div>
-                  </div>
-                ))}
+                {(() => {
+                  const demoPayments = [
+                    { id: "a", date: "Mar 15", label: "DJ Final Balance", amount: "$3,000", paid: false, sortOrder: 0 },
+                    { id: "b", date: "Apr 02", label: "Catering 50% Milestone", amount: "$6,250", paid: false, sortOrder: 1 },
+                    { id: "c", date: "May 20", label: "Florist Retainer", amount: "$1,500", paid: false, sortOrder: 2 },
+                  ];
+                  const paymentsToShow = useApi
+                    ? apiPayments.filter((p) => !p.paid).sort((a, b) => a.sortOrder - b.sortOrder).slice(0, 5)
+                    : demoPayments;
+                  if (paymentsToShow.length === 0) {
+                    return <p className="text-sm text-muted-foreground italic text-center py-4">No upcoming payments yet. Add them once you have quotes.</p>;
+                  }
+                  return (
+                    <>
+                      <div className="absolute left-1.5 top-8 bottom-8 w-[2px] bg-primary/20" />
+                      {paymentsToShow.map((p) => (
+                        <div key={p.id} className="flex gap-5 relative z-10">
+                          <div className="w-3.5 h-3.5 rounded-full bg-primary mt-1.5 ring-4 ring-primary/10 shadow-sm" />
+                          <div className="space-y-1">
+                            <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-[0.2em]">{p.date}</p>
+                            <p className="text-base font-bold text-foreground leading-tight">{p.label}</p>
+                            <p className="text-sm text-primary font-extrabold opacity-70">{p.amount}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>

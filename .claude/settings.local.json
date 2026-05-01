@@ -11,7 +11,9 @@
       "Bash(ssh-keygen:*)",
       "Bash(gh pr:*)",
       "Bash(git:*)",
-      "Bash(bun add:*)"
+      "Bash(bun add:*)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(list\\(d.get\\('dependencies',{}\\).keys\\(\\)\\)[:10]\\)\")",
+      "Bash(npm install *)"
     ]
   }
 }
