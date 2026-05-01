@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Calculator, FileText, Sparkles,
   ClipboardList, ChevronLeft, ChevronRight, MessageSquare, Send, X,
-  LogOut, ArrowRight, NotebookPen, Users, Building2, Home, Plus,
+  LogOut, UserPlus, ArrowRight, NotebookPen, Users, Building2, Home, Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -288,13 +288,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 href="/auth"
                 onClick={exitDemoMode}
                 className={cn(
-                  "flex items-center gap-2 text-xs font-medium text-primary hover:text-primary/80 transition-colors w-full",
-                  collapsed ? "justify-center" : ""
+                  "flex items-center gap-2 text-xs font-semibold text-white rounded-md px-3 py-2 transition-all hover:opacity-90 w-full",
+                  collapsed ? "justify-center px-2" : ""
                 )}
-                title="Get Started"
+                style={{ backgroundColor: "#4A7AC7" }}
+                title="Create an account"
               >
-                <ArrowRight className="w-4 h-4 shrink-0" />
-                {!collapsed && <span>Get Started</span>}
+                <UserPlus className="w-4 h-4 shrink-0" />
+                {!collapsed && <span>Create an account</span>}
               </Link>
             </>
           ) : (

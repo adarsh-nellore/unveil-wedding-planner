@@ -12,6 +12,7 @@ type AuthContextType = {
   isLoading: boolean;
   isDemoMode: boolean;
   enterDemoMode: () => void;
+  enterGuestMode: (yourName: string, partnerName: string) => void;
   exitDemoMode: () => void;
   loginMutation: UseMutationResult<User, Error, AuthCredentials>;
   logoutMutation: UseMutationResult<void, Error, void>;
@@ -29,8 +30,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsDemoMode(true);
   };
 
+  const enterGuestMode = (yourName: string, partnerName: string) => {
+    localStorage.setItem("demoMode", "true");
+    localStorage.setItem("guestYourName", yourName);
+    localStorage.setItem("guestPartnerName", partnerName);
+    setIsDemoMode(true);
+  };
+
   const exitDemoMode = () => {
     localStorage.removeItem("demoMode");
+    localStorage.removeItem("guestYourName");
+    localStorage.removeItem("guestPartnerName");
     setIsDemoMode(false);
   };
 
@@ -75,8 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     id: "demo",
     username: "demo",
     password: "",
-    yourName: "Meera",
-    partnerName: "Leo",
+    yourName: localStorage.getItem("guestYourName") || "Meera",
+    partnerName: localStorage.getItem("guestPartnerName") || "Leo",
   };
 
   return (
@@ -86,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         isDemoMode,
         enterDemoMode,
+        enterGuestMode,
         exitDemoMode,
         loginMutation,
         logoutMutation,

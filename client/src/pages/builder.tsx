@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { AITipsCard } from "@/components/AITipsCard";
 import { getSavingsTips, getVendorRecommendations } from "@/lib/ai-helper";
 import { useAuth } from "@/hooks/use-auth";
@@ -242,7 +242,7 @@ function ReviewRow({ label, value, detail }: { label: string; value: string; det
 
 export default function Builder() {
   const [, setLocation] = useLocation();
-  const { user, isDemoMode } = useAuth();
+  const { user, isDemoMode, exitDemoMode } = useAuth();
   const useApi = !!user && !isDemoMode;
   const [step, setStep] = useState(1);
   const TOTAL_STEPS = 5;
@@ -751,6 +751,21 @@ export default function Builder() {
                     />
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* Create account nudge (demo/guest mode only) */}
+            {step === 5 && isDemoMode && (
+              <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">Save your budget</p>
+                  <p className="text-xs text-muted-foreground">Create a free account to keep your progress.</p>
+                </div>
+                <Link href="/auth">
+                  <Button size="sm" onClick={exitDemoMode} className="rounded-full shrink-0">
+                    Create an account
+                  </Button>
+                </Link>
               </div>
             )}
 
