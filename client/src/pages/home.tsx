@@ -6,7 +6,13 @@ import { CheckCircle2, FileText, UploadCloud, X, Mail } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
-import heroImage from "@/assets/images/couple-hero.png";
+import heroVideo from "@assets/background_video_1777670396721.mp4";
+import testimonialPriya from "@assets/priya_1777670406209.png";
+import testimonialLaurenJames from "@assets/lauren_and_james_1777670406209.png";
+import founderPhoto1 from "@assets/Screenshot_2026-04-24_at_1.10.45_PM_1777670365956.png";
+import founderPhoto3 from "@assets/Screenshot_2026-04-24_at_1.08.57_PM_1777670365957.png";
+import founderPhoto4 from "@assets/Screenshot_2026-04-24_at_1.11.54_PM_1777670365956.png";
+import founderPhoto5 from "@assets/Screenshot_2026-04-24_at_1.09.34_PM_1777670365956.png";
 
 const screenshotHome = "";
 const screenshotQuickAccess = "";
@@ -358,11 +364,14 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Hero */}
+      {/* Video Hero */}
       <div className="relative w-full overflow-hidden" style={{ height: "580px" }}>
-        <img
-          src={heroImage}
-          alt="Couple planning their wedding"
+        <video
+          src={heroVideo}
+          autoPlay
+          muted
+          loop
+          playsInline
           className="w-full h-full object-cover object-center"
         />
         <div className="absolute inset-0 pointer-events-none" style={{ background: "rgba(30, 30, 30, 0.52)" }} />
@@ -565,17 +574,17 @@ export default function Home() {
                     quote: "I had no idea my venue quote had a 22% service charge buried in the fine print. Unveil caught it immediately — we saved over $4,000 just by knowing to push back.",
                     name: "Priya M.",
                     detail: "Married Feb 2026 · Austin, TX",
-                    initials: "P",
-                    color: "#4A7AC7",
+                    avatar: testimonialPriya,
+                    avatarPos: "50% 30%",
                   },
                   {
                     quote: "Every vendor gave us a different format and we had no way to compare them. Unveil broke everything down so we could actually see what we were paying for. It made the whole process so much less stressful.",
                     name: "Lauren & James K.",
                     detail: "Engaged · Nashville, TN",
-                    initials: "LJ",
-                    color: "#7a4a7a",
+                    avatar: testimonialLaurenJames,
+                    avatarPos: "50% 28%",
                   },
-                ].map(({ quote, name, detail, initials, color }, i) => (
+                ].map(({ quote, name, detail, avatar, avatarPos }, i) => (
                   <div
                     key={i}
                     className="rounded-2xl p-7"
@@ -585,11 +594,8 @@ export default function Home() {
                       "{quote}"
                     </p>
                     <div className="flex items-center gap-3">
-                      <div
-                        className="h-9 w-9 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold text-white"
-                        style={{ background: color }}
-                      >
-                        {initials}
+                      <div className="h-9 w-9 rounded-full overflow-hidden flex-shrink-0 border" style={{ borderColor: "hsl(35, 25%, 82%)" }}>
+                        <img src={avatar} alt={name} className="w-full h-full object-cover" style={{ objectPosition: avatarPos }} />
                       </div>
                       <div>
                         <p className="text-sm font-semibold" style={{ color: "hsl(220, 38%, 18%)" }}>{name}</p>
@@ -693,17 +699,22 @@ export default function Home() {
 
             <div className="flex items-center justify-center gap-8 flex-wrap mb-10">
               {[
-                { name: "Kajal Patel", url: "https://www.linkedin.com/in/kajaljayeshpatel/", initials: "KP", color: "#4A7AC7" },
-                { name: "Elise Chao", url: "https://www.linkedin.com/in/elisechao/", initials: "EC", color: "#7a4a7a" },
-                { name: "Jhanvi Garg", url: "https://www.linkedin.com/in/jhanvi-garg/", initials: "JG", color: "#4a7a52" },
-                { name: "Ari Levine", url: "https://www.linkedin.com/in/ariel-ari-levine/", initials: "AL", color: "#a0673d" },
-              ].map(({ name, url, initials, color }, i) => (
+                { photo: founderPhoto1, name: "Kajal Patel", url: "https://www.linkedin.com/in/kajaljayeshpatel/", objPos: "50% 30%", scale: 1.1 },
+                { photo: founderPhoto3, name: "Elise Chao", url: "https://www.linkedin.com/in/elisechao/", objPos: "50% 28%", scale: 1.05 },
+                { photo: founderPhoto4, name: "Jhanvi Garg", url: "https://www.linkedin.com/in/jhanvi-garg/", objPos: "50% 22%", scale: 1.05 },
+                { photo: founderPhoto5, name: "Ari Levine", url: "https://www.linkedin.com/in/ariel-ari-levine/", objPos: "50% 18%", scale: 1.05 },
+              ].map(({ photo, name, url, objPos, scale }, i) => (
                 <div key={i} className="flex flex-col items-center gap-2.5">
                   <div
-                    className="rounded-full border-2 shadow-md flex items-center justify-center text-xl font-bold text-white"
-                    style={{ width: "96px", height: "96px", borderColor: "hsl(220, 65%, 70%, 0.4)", background: color }}
+                    className="rounded-full overflow-hidden border-2 shadow-md"
+                    style={{ width: "96px", height: "96px", borderColor: "hsl(220, 65%, 70%, 0.4)" }}
                   >
-                    {initials}
+                    <img
+                      src={photo}
+                      alt={name}
+                      className="w-full h-full object-cover"
+                      style={{ objectPosition: objPos, transform: `scale(${scale})`, transformOrigin: objPos }}
+                    />
                   </div>
                   <a
                     href={url}
