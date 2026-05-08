@@ -12,7 +12,7 @@ export function AuthModal() {
       <DialogContent className="w-full max-w-md p-6">
         <div className="flex items-center justify-center gap-2 mb-6">
           <Sparkles className="w-5 h-5 text-accent" />
-          <span style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: "1.8rem" }} className="text-primary">
+          <span style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: "1.8rem" }} className="text-blue">
             Unveil
           </span>
         </div>

@@ -16,7 +16,8 @@
       "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); deps=d.get\\('dependencies',{}\\); devDeps=d.get\\('devDependencies',{}\\); all_deps = {**deps, **devDeps}; [print\\(k,v\\) for k,v in all_deps.items\\(\\) if 'posthog' in k.lower\\(\\)]\")",
       "Bash(grep -E \"\\\\.ts$\")",
       "Bash(npm install *)",
-      "Bash(npx drizzle-kit *)"
+      "Bash(npx drizzle-kit *)",
+      "Bash(npm list *)"
     ]
   }
 }

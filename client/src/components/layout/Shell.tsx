@@ -202,7 +202,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       >
         {/* Logo */}
         <div className={cn("p-4 flex items-center", collapsed ? "justify-center" : "px-5")}>
-          <Link href="/" className="flex items-center text-primary">
+          <Link href="/" className="flex items-center text-blue">
             <span style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: collapsed ? "1.1rem" : "1.4rem" }}>
               {collapsed ? "U" : "Unveil"}
             </span>
@@ -368,7 +368,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         {/* Mobile header */}
         <div className="md:hidden p-4 border-b border-border bg-card flex justify-between items-center">
-          <Link href="/" className="text-primary" style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: "1.4rem" }}>
+          <Link href="/" className="text-blue" style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: "1.4rem" }}>
             Unveil
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
