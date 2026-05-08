@@ -121,7 +121,7 @@ export function OnboardingTour() {
         {/* Progress bar */}
         <div className="h-1 bg-muted">
           <div
-            className="h-1 bg-primary transition-all duration-300"
+            className="h-1 bg-blue transition-all duration-300"
             style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
           />
         </div>
@@ -172,7 +172,7 @@ export function OnboardingTour() {
                   onClick={() => setStep(i)}
                   className={cn(
                     "w-2 h-2 rounded-full transition-all",
-                    i === step ? "bg-primary w-4" : "bg-muted-foreground/30"
+                    i === step ? "bg-blue w-4" : "bg-muted-foreground/30"
                   )}
                 />
               ))}

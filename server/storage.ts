@@ -2,7 +2,7 @@ import { eq, and } from "drizzle-orm";
 import { db } from "./db";
 import {
   users, guests, vendors, notes, milestones, planningTasks, payments,
-  budget, budgetCategories, budgetItems,
+  budget, budgetCategories, budgetItems, userOAuthTokens,
   type User, type InsertUser,
   type Guest, type InsertGuest,
   type Vendor, type InsertVendor,
@@ -13,6 +13,7 @@ import {
   type Budget,
   type BudgetCategory, type InsertBudgetCategory,
   type BudgetItem, type InsertBudgetItem,
+  type OAuthToken,
 } from "@shared/schema";
 
 // ── Interface ────────────────────────────────────────────────────────────────
@@ -79,6 +80,11 @@ export interface IStorage {
   createBudgetItem(userId: string, item: InsertBudgetItem): Promise<BudgetItem>;
   updateBudgetItem(id: string, userId: string, data: Partial<InsertBudgetItem>): Promise<BudgetItem | undefined>;
   deleteBudgetItem(id: string, userId: string): Promise<boolean>;
+
+  // OAuth Tokens
+  getOAuthToken(userId: string, provider: string): Promise<OAuthToken | undefined>;
+  upsertOAuthToken(userId: string, provider: string, tokens: { accessToken: string; refreshToken?: string; expiresAt?: Date; scope?: string }): Promise<OAuthToken>;
+  deleteOAuthToken(userId: string, provider: string): Promise<void>;
 }
 
 // ── DatabaseStorage ───────────────────────────────────────────────────────────
@@ -436,6 +442,30 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(budgetItems.id, id), eq(budgetItems.userId, userId)))
       .returning({ id: budgetItems.id });
     return result.length > 0;
+  }
+
+  async getOAuthToken(userId: string, provider: string): Promise<OAuthToken | undefined> {
+    const [token] = await db.select().from(userOAuthTokens)
+      .where(and(eq(userOAuthTokens.userId, userId), eq(userOAuthTokens.provider, provider)));
+    return token;
+  }
+
+  async upsertOAuthToken(userId: string, provider: string, tokens: { accessToken: string; refreshToken?: string; expiresAt?: Date; scope?: string }): Promise<OAuthToken> {
+    const existing = await this.getOAuthToken(userId, provider);
+    if (existing) {
+      const [updated] = await db.update(userOAuthTokens)
+        .set({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken ?? existing.refreshToken, expiresAt: tokens.expiresAt, scope: tokens.scope })
+        .where(and(eq(userOAuthTokens.userId, userId), eq(userOAuthTokens.provider, provider)))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(userOAuthTokens).values({ userId, provider, ...tokens }).returning();
+    return created;
+  }
+
+  async deleteOAuthToken(userId: string, provider: string): Promise<void> {
+    await db.delete(userOAuthTokens)
+      .where(and(eq(userOAuthTokens.userId, userId), eq(userOAuthTokens.provider, provider)));
   }
 }
 

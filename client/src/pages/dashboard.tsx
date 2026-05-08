@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
+import { SaveToDriveButton } from "@/components/GoogleConnect";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -295,28 +296,31 @@ export default function Dashboard() {
       <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-10 animate-in fade-in duration-700">
 
         {/* ── Hero Header ── */}
-        <section className="relative overflow-hidden rounded-3xl bg-primary p-8 md:p-12 text-primary-foreground border-none shadow-xl">
-          <div className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-l from-white/10 to-transparent pointer-events-none" />
+        <section className="relative overflow-hidden rounded-3xl bg-blue-soft p-8 md:p-12 text-foreground border-none shadow-xl">
+          <div className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-l from-primary/5 to-transparent pointer-events-none" />
 
           <div className="relative z-10 flex flex-col lg:flex-row justify-between gap-12">
             <div className="flex-1 space-y-6">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60 mb-3">Budget Dashboard</p>
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-xs font-bold uppercase tracking-[0.2em] text-foreground/50">Budget Dashboard</p>
+                  <SaveToDriveButton endpoint="/api/drive/export/budget" fileName="Unveil Budget" label="Save to Drive" />
+                </div>
                 <div className="flex items-center gap-2 mb-3">
                   {isOnTrack ? (
-                    <span className="inline-flex items-center gap-1.5 bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                    <span className="inline-flex items-center gap-1.5 bg-emerald-400/20 border border-emerald-300/40 text-emerald-700 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
                       On Track
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                    <span className="inline-flex items-center gap-1.5 bg-amber-400/20 border border-amber-300/40 text-amber-700 text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
                       Needs Attention
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-3 mb-4">
-                  <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-serif leading-tight text-white">
+                  <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-serif leading-tight text-foreground">
                     {isOnTrack
                       ? <>You're on track,<br />{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}.</>
                       : <>{overCategories.length} {overCategories.length === 1 ? "category" : "categories"} over budget,<br />let's fix it.</>
@@ -325,7 +329,7 @@ export default function Dashboard() {
                   <Button
                     variant="secondary"
                     size="icon"
-                    className="shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white border-none mt-1"
+                    className="shrink-0 rounded-full bg-foreground/5 hover:bg-foreground/10 text-foreground border-none mt-1"
                     onClick={() => setCollabModalOpen(true)}
                     title="Invite Collaborators"
                   >
@@ -336,19 +340,19 @@ export default function Dashboard() {
             </div>
 
             {/* Budget Slider Panel */}
-            <div className="lg:w-80 bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/10 shadow-lg flex flex-col justify-center">
+            <div className="lg:w-80 bg-blue/10 backdrop-blur-md rounded-2xl p-6 border border-blue/20 shadow-lg flex flex-col justify-center">
               <div className="flex justify-between items-end mb-4">
-                <p className="text-xs font-bold uppercase tracking-widest text-white/70">Flexible Budget</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-foreground/60">Flexible Budget</p>
                 <div className="flex items-center gap-2">
-                  <p className="text-2xl font-serif font-bold text-white">${overallBudget[0].toLocaleString()}</p>
+                  <p className="text-2xl font-serif font-bold text-foreground">${overallBudget[0].toLocaleString()}</p>
                   <button
                     onClick={() => setBudgetLocked((v) => !v)}
-                    className="p-1 rounded-full hover:bg-white/10 transition-colors"
+                    className="p-1 rounded-full hover:bg-foreground/5 transition-colors"
                     title={budgetLocked ? "Click to unlock and adjust" : "Lock budget"}
                   >
                     {budgetLocked
-                      ? <Lock className="w-4 h-4 text-white/50" />
-                      : <Unlock className="w-4 h-4 text-accent" />
+                      ? <Lock className="w-4 h-4 text-foreground/40" />
+                      : <Unlock className="w-4 h-4 text-blue" />
                     }
                   </button>
                 </div>
@@ -369,12 +373,12 @@ export default function Dashboard() {
                 />
               </div>
               {!budgetLocked && (
-                <div className="mt-2 mb-2 bg-accent/20 border border-accent/30 rounded-lg px-3 py-2 text-center">
-                  <p className="text-[10px] text-accent font-bold uppercase tracking-widest">Unlocked & Adjustable</p>
+                <div className="mt-2 mb-2 bg-blue/10 border border-blue/20 rounded-lg px-3 py-2 text-center">
+                  <p className="text-[10px] text-blue font-bold uppercase tracking-widest">Unlocked & Adjustable</p>
                 </div>
               )}
               {budgetLocked && (
-                <p className="text-[9px] text-white/40 text-center uppercase tracking-[0.1em] font-bold">LOCKED</p>
+                <p className="text-[9px] text-foreground/30 text-center uppercase tracking-[0.1em] font-bold">LOCKED</p>
               )}
             </div>
           </div>
@@ -552,7 +556,7 @@ export default function Dashboard() {
                             className={`h-2 rounded-full bg-muted ${
                               cat.status === "over" ? "[&>div]:bg-amber-600" :
                               cat.status === "on_target" ? "[&>div]:bg-green-600" :
-                              "[&>div]:bg-primary"
+                              "[&>div]:bg-blue"
                             }`}
                           />
                         </div>
@@ -624,7 +628,7 @@ export default function Dashboard() {
                   <p className="text-[10px] opacity-60 uppercase tracking-widest font-extrabold text-primary">Total Invested</p>
                   <p className="text-4xl font-bold font-serif text-foreground">${totalInvested.toLocaleString()}</p>
                   <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                    <div className="h-full bg-primary" style={{ width: `${Math.min(100, Math.round((totalInvested / overallBudget[0]) * 100))}%` }} />
+                    <div className="h-full bg-blue" style={{ width: `${Math.min(100, Math.round((totalInvested / overallBudget[0]) * 100))}%` }} />
                   </div>
                 </div>
                 <div className="space-y-4 p-8 rounded-3xl bg-white border border-border shadow-md">

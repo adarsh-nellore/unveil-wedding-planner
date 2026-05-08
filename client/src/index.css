@@ -27,7 +27,9 @@
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
-  
+  --color-blue: hsl(var(--blue));
+  --color-blue-soft: hsl(var(--blue-soft));
+
   --font-sans: 'Plus Jakarta Sans', sans-serif;
   --font-serif: 'Playfair Display', serif;
   --font-cursive: 'Caveat', cursive;
@@ -43,7 +45,7 @@
   --popover: 0 0% 100%;
   --popover-foreground: 220 6% 20%;
   
-  --primary: 215 45% 46%; /* Medium blue — buttons & actions */
+  --primary: 220 10% 15%; /* Near-black charcoal — buttons & actions */
   --primary-foreground: 0 0% 100%;
   
   --secondary: 213 25% 92%;
@@ -58,9 +60,12 @@
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 98%;
 
+  --blue: 216 54% 54%; /* Medium blue accent — CTAs and nav highlights */
+  --blue-soft: 216 58% 80%; /* Light periwinkle — button backgrounds, chat bubbles */
+
   --border: 213 18% 90%;
   --input: 213 18% 90%;
-  --ring: 215 45% 46%;
+  --ring: 220 10% 15%;
   
   --radius: 0.75rem;
 }

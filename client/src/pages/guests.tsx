@@ -8,6 +8,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { SaveToDriveButton } from "@/components/GoogleConnect";
 import {
   Plus, Search, Trash2, Users, Check, ChevronUp, ChevronDown,
   Utensils, UserCheck, UserX, Clock, FileDown, ClipboardList,
@@ -339,13 +340,7 @@ export default function Guests() {
             <Button variant="outline" onClick={exportToCSV} className="gap-2 rounded-full" disabled={guests.length === 0}>
               <FileDown className="w-4 h-4" /> Export CSV
             </Button>
-            <Button
-              variant="outline"
-              className="gap-2 rounded-full text-muted-foreground"
-              onClick={() => toast({ title: "Google Drive export coming soon", description: "This feature is currently in development." })}
-            >
-              <FileDown className="w-4 h-4" /> Drive
-            </Button>
+            <SaveToDriveButton endpoint="/api/drive/export/guests" fileName="Unveil Guest List" label="Save to Drive" />
             <Button onClick={openAdd} className="gap-2 rounded-full">
               <Plus className="w-4 h-4" /> Add Guest
             </Button>

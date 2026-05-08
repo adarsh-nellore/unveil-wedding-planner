@@ -11,6 +11,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { OnboardingTour } from "@/components/OnboardingTour";
+import { GoogleConnect } from "@/components/GoogleConnect";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     catch { return []; }
   });
   const [showHidden, setShowHidden] = useState(false);
-  const { user, logoutMutation, isDemoMode, exitDemoMode } = useAuth();
+  const { user, logoutMutation, isDemoMode, openAuthModal } = useAuth();
 
   useEffect(() => {
     localStorage.setItem("wedagent_hidden_nav", JSON.stringify(hiddenLinks));
@@ -149,7 +150,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             className={cn(
               "max-w-[85%] rounded-2xl px-3 py-2.5 text-sm leading-relaxed",
               msg.role === "user"
-                ? "bg-primary text-primary-foreground rounded-br-sm"
+                ? "bg-blue-soft text-foreground rounded-br-sm"
                 : "bg-muted text-foreground rounded-bl-sm border border-border"
             )}
           >
@@ -202,7 +203,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {/* Logo */}
         <div className={cn("p-4 flex items-center", collapsed ? "justify-center" : "px-5")}>
           <Link href="/" className="flex items-center text-primary">
-            <span style={{ fontFamily: "'Caveat', cursive" }} className={collapsed ? "text-lg font-bold" : "text-xl font-bold"}>
+            <span style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: collapsed ? "1.1rem" : "1.4rem" }}>
               {collapsed ? "U" : "Unveil"}
             </span>
           </Link>
@@ -223,7 +224,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       "flex items-center rounded-md transition-colors",
                       collapsed ? "justify-center px-2 py-3" : "gap-3 px-3 py-2 pr-7",
                       active
-                        ? "bg-primary text-primary-foreground"
+                        ? "bg-blue/10 text-blue font-medium"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                     title={collapsed ? link.label : undefined}
@@ -284,27 +285,33 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {!collapsed && (
                 <p className="text-xs text-muted-foreground px-1">Viewing demo</p>
               )}
-              <Link
-                href="/auth"
-                onClick={exitDemoMode}
+              <button
+                onClick={openAuthModal}
                 className={cn(
                   "flex items-center gap-2 text-xs font-semibold text-white rounded-md px-3 py-2 transition-all hover:opacity-90 w-full",
                   collapsed ? "justify-center px-2" : ""
                 )}
-                style={{ backgroundColor: "#4A7AC7" }}
+                style={{ backgroundColor: "hsl(216 54% 54%)" }}
                 title="Create an account"
               >
                 <UserPlus className="w-4 h-4 shrink-0" />
                 {!collapsed && <span>Create an account</span>}
-              </Link>
+              </button>
             </>
           ) : (
             <>
               {!collapsed && user && (
                 <p className="text-xs text-muted-foreground truncate px-1">
-                  Signed in as <span className="font-medium text-foreground">{user.username}</span>
+                  {user.yourName && user.partnerName ? (
+                    <span className="font-medium text-foreground">{user.yourName} & {user.partnerName}</span>
+                  ) : user.yourName ? (
+                    <span className="font-medium text-foreground">{user.yourName}</span>
+                  ) : (
+                    <>Signed in as <span className="font-medium text-foreground">{user.username}</span></>
+                  )}
                 </p>
               )}
+              {!collapsed && <GoogleConnect compact />}
               <button
                 onClick={() => logoutMutation.mutate()}
                 disabled={logoutMutation.isPending}
@@ -348,24 +355,31 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-muted-foreground">
               <span className="font-medium text-foreground">Demo mode</span> — explore the app freely
             </p>
-            <Link href="/auth" onClick={exitDemoMode}>
-              <Button size="sm" className="rounded-full px-5 gap-1.5">
-                Get Started <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
+            <Button
+              size="sm"
+              className="rounded-full px-5 gap-1.5 text-white border-0"
+              style={{ backgroundColor: "hsl(216 54% 54%)" }}
+              onClick={openAuthModal}
+            >
+              Create account <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
           </div>
         )}
 
         {/* Mobile header */}
         <div className="md:hidden p-4 border-b border-border bg-card flex justify-between items-center">
-          <Link href="/" className="text-xl font-bold text-primary" style={{ fontFamily: "'Caveat', cursive" }}>
+          <Link href="/" className="text-primary" style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: "1.4rem" }}>
             Unveil
           </Link>
           <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
             {isDemoMode ? (
-              <Link href="/auth" onClick={exitDemoMode} className="flex items-center gap-1 font-medium text-primary">
-                Get Started <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <button
+                onClick={openAuthModal}
+                className="flex items-center gap-1 font-semibold"
+                style={{ color: "hsl(216 54% 54%)" }}
+              >
+                Create account <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             ) : (
               <>
                 <button
@@ -403,11 +417,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {/* Panel header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-full bg-blue flex items-center justify-center shrink-0">
                   <Sparkles className="w-3.5 h-3.5 text-primary-foreground" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-primary leading-tight" style={{ fontFamily: "'Caveat', cursive" }}>Unveil AI</p>
+                  <p className="text-sm font-semibold text-primary leading-tight" style={{ fontFamily: "'Marcellus', Georgia, serif" }}>Unveil AI</p>
                   <p className="text-[10px] text-muted-foreground">Your planning assistant</p>
                 </div>
               </div>
@@ -444,11 +458,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <DrawerContent className="max-h-[80vh] flex flex-col">
           <DrawerHeader className="border-b border-border pb-3 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full bg-blue flex items-center justify-center">
                 <Sparkles className="w-4 h-4 text-primary-foreground" />
               </div>
               <div>
-                <DrawerTitle className="text-base" style={{ fontFamily: "'Caveat', cursive" }}>Unveil AI</DrawerTitle>
+                <DrawerTitle className="text-base" style={{ fontFamily: "'Marcellus', Georgia, serif" }}>Unveil AI</DrawerTitle>
                 <p className="text-xs text-muted-foreground">Your wedding planning assistant</p>
               </div>
             </div>

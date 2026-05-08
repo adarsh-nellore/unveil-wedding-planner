@@ -5,6 +5,8 @@ import { type Express } from "express";
 import session from "express-session";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
+import { Strategy as GoogleStrategy, type Profile, type VerifyCallback, type GoogleCallbackParameters } from "passport-google-oauth20";
+import type { Request } from "express";
 import createMemoryStore from "memorystore";
 import { type User as SchemaUser } from "@shared/schema";
 
@@ -69,6 +71,41 @@ export function setupAuth(app: Express) {
       }
     })
   );
+
+  // Google OAuth strategy — used only for token linking, not login
+  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    passport.use(
+      new GoogleStrategy(
+        {
+          clientID: process.env.GOOGLE_CLIENT_ID,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          callbackURL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback",
+          passReqToCallback: true,
+        },
+        async (req: Request, accessToken: string, refreshToken: string, params: GoogleCallbackParameters, _profile: Profile, done: VerifyCallback) => {
+          try {
+            const user = req.user as SchemaUser | undefined;
+            if (!user) return done(new Error("Must be logged in to link Google"));
+
+            const expiresAt = params.expires_in
+              ? new Date(Date.now() + params.expires_in * 1000)
+              : undefined;
+
+            await storage.upsertOAuthToken(user.id, "google", {
+              accessToken,
+              refreshToken: refreshToken ?? undefined,
+              expiresAt,
+              scope: params.scope,
+            });
+
+            return done(null, user);
+          } catch (err) {
+            return done(err as Error);
+          }
+        },
+      ),
+    );
+  }
 
   passport.serializeUser((user, done) => {
     done(null, user.id);

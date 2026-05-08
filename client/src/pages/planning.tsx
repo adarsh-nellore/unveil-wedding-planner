@@ -16,6 +16,7 @@ import {
   Building2, Users, Clock, ArrowRight, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SaveToDriveButton } from "@/components/GoogleConnect";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -371,7 +372,7 @@ export default function Planning() {
       <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-10 animate-in fade-in duration-700">
 
         {/* ── Header ── */}
-        <section className="relative overflow-hidden rounded-3xl bg-primary p-8 text-primary-foreground shadow-2xl">
+        <section className="relative overflow-hidden rounded-3xl bg-blue-soft p-8 text-foreground shadow-2xl">
           <div className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-l from-accent/10 to-transparent pointer-events-none" />
           <div className="relative z-10 flex flex-col md:flex-row justify-between gap-8 items-start md:items-center">
             <div>
@@ -382,19 +383,22 @@ export default function Planning() {
               <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}</h1>
               <p className="text-lg opacity-70 mt-2">June 14, 2027</p>
             </div>
-            <div className="grid grid-cols-3 gap-6">
-              <div className="text-center">
-                <p className="text-4xl font-bold font-serif">{daysUntil}</p>
-                <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Days Away</p>
+            <div className="flex flex-col items-end gap-4">
+              <div className="grid grid-cols-3 gap-6">
+                <div className="text-center">
+                  <p className="text-4xl font-bold font-serif">{daysUntil}</p>
+                  <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Days Away</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-4xl font-bold font-serif">{completedMilestones}</p>
+                  <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Done</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-4xl font-bold font-serif">{milestones.length - completedMilestones}</p>
+                  <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Remaining</p>
+                </div>
               </div>
-              <div className="text-center">
-                <p className="text-4xl font-bold font-serif">{completedMilestones}</p>
-                <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Done</p>
-              </div>
-              <div className="text-center">
-                <p className="text-4xl font-bold font-serif">{milestones.length - completedMilestones}</p>
-                <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Remaining</p>
-              </div>
+              <SaveToDriveButton endpoint="/api/drive/export/milestones" fileName="Unveil Milestones" label="Save to Drive" />
             </div>
           </div>
         </section>

@@ -149,7 +149,7 @@ function ProductCarousel() {
             style={{
               width: i === activeIdx ? "24px" : "8px",
               height: "8px",
-              background: i === activeIdx ? "#7aa5e0" : "rgba(255,255,255,0.25)",
+              background: i === activeIdx ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.25)",
             }}
           />
         ))}
@@ -347,7 +347,7 @@ export default function Home() {
       <header className={`sticky top-0 z-50 transition-all duration-300 ${isScrolled ? "bg-background/80 backdrop-blur-md border-b border-[hsl(35,25%,87%)]" : "bg-transparent py-2"}`}>
         <div className="max-w-6xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex flex-col items-center leading-none gap-0.5">
-            <span style={{ fontFamily: "'Marcellus', Georgia, serif", color: "#4A7AC7", fontSize: "2.4rem", fontWeight: 400, lineHeight: 1 }}>
+            <span style={{ fontFamily: "'Marcellus', Georgia, serif", color: "#1a1a1a", fontSize: "2.4rem", fontWeight: 400, lineHeight: 1 }}>
               Unveil
             </span>
             <span style={{ fontSize: "0.6rem", fontWeight: 600, letterSpacing: "0.05em", color: "hsl(220, 10%, 60%)", marginLeft: "6px" }}>
@@ -357,7 +357,7 @@ export default function Home() {
           <button
             onClick={openNamesModal}
             className="text-sm font-semibold text-white shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
-            style={{ backgroundColor: "#3d5fa0", borderRadius: "8px", padding: "8px 20px" }}
+            style={{ backgroundColor: "#1a1a1a", borderRadius: "8px", padding: "8px 20px" }}
           >
             Try for free
           </button>
@@ -410,7 +410,7 @@ export default function Home() {
             <div className="grid md:grid-cols-3 gap-5 mb-12 text-left animate-in fade-in slide-in-from-bottom-6 duration-1000 delay-100 fill-mode-both">
               {[
                 {
-                  num: "1", label: "Plan", accent: "#4A7AC7",
+                  num: "1", label: "Plan", accent: "#1a1a1a",
                   title: "Your wedding roadmap, start to finish",
                   bullets: ["Personalized milestone checklist", "Agents that help you reach out and book", "Collaborate with your partner and parents"],
                 },
@@ -466,7 +466,7 @@ export default function Home() {
               <button
                 onClick={openNamesModal}
                 className="h-14 rounded-2xl px-10 text-sm font-bold text-white shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5"
-                style={{ backgroundColor: "#3d5fa0" }}
+                style={{ backgroundColor: "#1a1a1a" }}
               >
                 Try for free
               </button>
@@ -478,7 +478,7 @@ export default function Home() {
         {/* Product Preview Carousel */}
         <section className="py-16 md:py-20 overflow-hidden" style={{ background: "hsl(220, 38%, 16%)" }}>
           <div className="text-center mb-10 px-6">
-            <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: "#7aa5e0" }}>Inside Unveil</p>
+            <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: "rgba(255,255,255,0.7)" }}>Inside Unveil</p>
             <h2
               className="text-4xl md:text-5xl font-semibold mb-3"
               style={{ fontFamily: "'Playfair Display', Georgia, serif", color: "rgba(255,255,255,0.95)" }}
@@ -495,7 +495,7 @@ export default function Home() {
         {/* Fair Deal Callout */}
         <section className="py-20 md:py-24" style={{ background: "hsl(36, 45%, 94%)" }}>
           <div className="max-w-3xl mx-auto px-6 lg:px-8 text-center">
-            <p className="text-xs font-bold tracking-widest uppercase mb-5" style={{ color: "#4A7AC7" }}>
+            <p className="text-xs font-bold tracking-widest uppercase mb-5" style={{ color: "#1a1a1a" }}>
               For couples who don't want to overpay
             </p>
             <h2
@@ -503,7 +503,7 @@ export default function Home() {
               style={{ fontFamily: "'Playfair Display', Georgia, serif", color: "hsl(220, 38%, 18%)" }}
             >
               Most couples overpay for their wedding.{" "}
-              <span style={{ fontStyle: "italic", color: "#4A7AC7" }}>You don't have to.</span>
+              <span style={{ fontStyle: "italic", color: "#1a1a1a" }}>You don't have to.</span>
             </h2>
             <p className="text-lg md:text-xl text-muted-foreground leading-relaxed font-medium max-w-xl mx-auto">
               There's no standard pricing. No transparency. And no easy way to know if you're getting a good deal. So couples end up making huge decisions without context. Unveil gives you the context—so you can plan with confidence instead of uncertainty.
@@ -526,7 +526,7 @@ export default function Home() {
 
             <div className="rounded-2xl overflow-hidden border" style={{ borderColor: "hsl(35, 25%, 84%)" }}>
               <div className="grid grid-cols-2">
-                <div className="px-6 py-4 text-sm font-bold text-center" style={{ background: "#3d5fa0", color: "#fff" }}>
+                <div className="px-6 py-4 text-sm font-bold text-center" style={{ background: "#1a1a1a", color: "#fff" }}>
                   Unveil
                 </div>
                 <div className="px-6 py-4 text-sm font-bold text-center border-l" style={{ background: "hsl(220, 12%, 30%)", color: "rgba(255,255,255,0.7)", borderColor: "hsl(35, 25%, 84%)" }}>
@@ -541,7 +541,7 @@ export default function Home() {
               ].map(([pro, con], i) => (
                 <div key={i} className="grid grid-cols-2 border-t" style={{ borderColor: "hsl(35, 25%, 87%)" }}>
                   <div className="flex items-center gap-3 px-5 py-4" style={{ background: i % 2 === 0 ? "hsl(36, 55%, 97%)" : "hsl(36, 45%, 94%)" }}>
-                    <span className="flex-shrink-0 text-base" style={{ color: "#3d5fa0" }}>✓</span>
+                    <span className="flex-shrink-0 text-base" style={{ color: "#1a1a1a" }}>✓</span>
                     <span className="text-sm font-medium" style={{ color: "hsl(220, 38%, 20%)" }}>{pro}</span>
                   </div>
                   <div className="flex items-center gap-3 px-5 py-4 border-l" style={{ background: i % 2 === 0 ? "hsl(220, 10%, 96%)" : "hsl(220, 10%, 93%)", borderColor: "hsl(35, 25%, 87%)" }}>
@@ -627,7 +627,7 @@ export default function Home() {
                   <Badge
                     variant="outline"
                     className="text-xs py-1"
-                    style={{ background: "hsl(220, 65%, 55%, 0.08)", color: "#4A7AC7", borderColor: "hsl(220,65%,55%)/25" }}
+                    style={{ background: "hsl(220, 10%, 92%)", color: "#1a1a1a", borderColor: "hsl(220,10%,80%)" }}
                   >
                     Analyzed
                   </Badge>
@@ -664,7 +664,7 @@ export default function Home() {
                         </div>
                         <div className="flex justify-between pt-2.5 border-t font-bold" style={{ borderColor: "hsl(35, 25%, 87%)" }}>
                           <span className="text-foreground">True cost</span>
-                          <span style={{ color: venue.highlight ? "#4A7AC7" : "hsl(220, 38%, 18%)" }}>{venue.total}</span>
+                          <span style={{ color: "hsl(220, 38%, 18%)" }}>{venue.total}</span>
                         </div>
                       </div>
                     </div>
@@ -735,18 +735,64 @@ export default function Home() {
             >
               "Wedding pricing shouldn't be a gatekept secret. We built Unveil to redesign the financial experience of planning, replacing 'sticker shock' with data-backed confidence, so that people like us are well-equipped to negotiate."
             </blockquote>
-            <p className="text-sm font-semibold mb-12" style={{ color: "#4A7AC7" }}>— Kajal, Elise, Jhanvi & Ari</p>
+            <p className="text-sm font-semibold mb-12" style={{ color: "#1a1a1a" }}>— Kajal, Elise, Jhanvi & Ari</p>
 
             <div className="max-w-sm mx-auto">
               <div
                 className="rounded-2xl p-8 text-center shadow-xl border"
                 style={{ background: "hsl(36, 45%, 94%)", borderColor: "hsl(35, 25%, 87%)" }}
               >
-                <p className="text-sm font-semibold uppercase tracking-widest mb-3" style={{ color: "#4A7AC7" }}>Our mission</p>
+                <p className="text-sm font-semibold uppercase tracking-widest mb-3" style={{ color: "#1a1a1a" }}>Our mission</p>
                 <p className="text-base leading-relaxed" style={{ color: "hsl(220, 38%, 28%)", fontFamily: "Inter, sans-serif" }}>
                   We believe wedding pricing shouldn't be a gatekept secret. Every couple deserves to plan with confidence, not guesswork.
                 </p>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* What We Stand For */}
+        <section className="py-24 md:py-32 border-t" style={{ background: "hsl(36, 40%, 96%)", borderColor: "hsl(35, 25%, 87%)" }}>
+          <div className="max-w-5xl mx-auto px-6 lg:px-8">
+            <div className="text-center mb-16">
+              <h2
+                className="text-4xl md:text-5xl font-semibold mb-4"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              >
+                What we stand for
+              </h2>
+              <div className="mx-auto w-12 h-0.5 rounded-full" style={{ backgroundColor: "hsl(38, 60%, 55%)" }} />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-12 md:gap-16">
+              {[
+                {
+                  title: "Radical transparency",
+                  body: "Real pricing data, no vendor kickbacks, no hidden agendas. We tell you what things actually cost.",
+                },
+                {
+                  title: "Earned confidence",
+                  body: "We don't just hand you a checklist. We give you the context to make decisions you feel good about.",
+                },
+                {
+                  title: "Respect for your intelligence",
+                  body: "You're capable of planning your own wedding. We're just the resource you deserved from the start.",
+                },
+                {
+                  title: "Honest simplicity",
+                  body: "Clear answers over comprehensive noise.",
+                },
+              ].map(({ title, body }) => (
+                <div key={title}>
+                  <h3
+                    className="text-xl font-semibold mb-3"
+                    style={{ fontFamily: "'Playfair Display', Georgia, serif", color: "hsl(220, 10%, 15%)" }}
+                  >
+                    {title}
+                  </h3>
+                  <div className="w-8 h-px mb-3" style={{ backgroundColor: "hsl(38, 60%, 55%)" }} />
+                  <p className="text-muted-foreground leading-relaxed">{body}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -767,7 +813,7 @@ export default function Home() {
             <button
               onClick={openNamesModal}
               className="h-14 rounded-2xl px-10 text-sm font-bold text-white shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5"
-              style={{ backgroundColor: "#3d5fa0" }}
+              style={{ backgroundColor: "#1a1a1a" }}
             >
               Try for free
             </button>
@@ -785,7 +831,7 @@ export default function Home() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Instagram"
-              className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-[#4A7AC7] transition-colors"
+              className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               <InstagramIcon />
               <span>Instagram</span>
@@ -795,14 +841,14 @@ export default function Home() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="TikTok"
-              className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-[#4A7AC7] transition-colors"
+              className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               <TikTokIcon />
               <span>TikTok</span>
             </a>
           </div>
           <div className="flex justify-center">
-            <span style={{ fontFamily: "'Marcellus', Georgia, serif", color: "#4A7AC7", fontSize: "1.6rem", fontWeight: 400, lineHeight: 1 }}>
+            <span style={{ fontFamily: "'Marcellus', Georgia, serif", color: "#1a1a1a", fontSize: "1.6rem", fontWeight: 400, lineHeight: 1 }}>
               Unveil
             </span>
           </div>
@@ -856,7 +902,7 @@ export default function Home() {
             type="submit"
             disabled={namesLoading}
             className="w-full h-12 rounded-xl text-white font-semibold text-base shadow-md"
-            style={{ backgroundColor: "#4A7AC7" }}
+            style={{ backgroundColor: "#1a1a1a" }}
           >
             {namesLoading ? "Loading…" : "Start planning →"}
           </Button>
@@ -889,7 +935,7 @@ export default function Home() {
                 We'll email you results at <span className="text-foreground font-semibold">{uploadEmail}</span> within 1–2 business days.
               </p>
             </div>
-            <Button className="mt-2 rounded-full px-6 text-white" style={{ backgroundColor: "#4A7AC7" }} onClick={() => handleUploadOpenChange(false)}>
+            <Button className="mt-2 rounded-full px-6 text-white" style={{ backgroundColor: "#1a1a1a" }} onClick={() => handleUploadOpenChange(false)}>
               Done
             </Button>
           </div>
@@ -943,7 +989,7 @@ export default function Home() {
               <p className="text-xs text-muted-foreground font-medium">We'll email your breakdown here within 1–2 business days.</p>
             </div>
             {uploadError && <p className="text-sm text-destructive font-medium">{uploadError}</p>}
-            <Button type="submit" disabled={uploadState === "loading"} className="w-full h-11 rounded-xl text-white font-semibold" style={{ backgroundColor: "#4A7AC7" }}>
+            <Button type="submit" disabled={uploadState === "loading"} className="w-full h-11 rounded-xl text-white font-semibold" style={{ backgroundColor: "#1a1a1a" }}>
               {uploadState === "loading" ? "Sending…" : "Send my quote"}
             </Button>
           </form>
@@ -969,7 +1015,7 @@ export default function Home() {
                 We'll send the link to <span className="text-foreground font-semibold">{linkModalEmail}</span>.
               </p>
             </div>
-            <Button className="mt-2 rounded-full px-6 text-white" style={{ backgroundColor: "#4A7AC7" }} onClick={() => handleLinkModalOpenChange(false)}>
+            <Button className="mt-2 rounded-full px-6 text-white" style={{ backgroundColor: "#1a1a1a" }} onClick={() => handleLinkModalOpenChange(false)}>
               Done
             </Button>
           </div>
@@ -989,7 +1035,7 @@ export default function Home() {
               />
             </div>
             {linkModalError && <p className="text-sm text-destructive font-medium">{linkModalError}</p>}
-            <Button type="submit" disabled={linkModalState === "loading"} className="w-full h-11 rounded-xl text-white font-semibold" style={{ backgroundColor: "#4A7AC7" }}>
+            <Button type="submit" disabled={linkModalState === "loading"} className="w-full h-11 rounded-xl text-white font-semibold" style={{ backgroundColor: "#1a1a1a" }}>
               {linkModalState === "loading" ? "Sending…" : "Send me the link"}
             </Button>
           </form>

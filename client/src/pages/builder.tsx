@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { AITipsCard } from "@/components/AITipsCard";
 import { getSavingsTips, getVendorRecommendations } from "@/lib/ai-helper";
 import { useAuth } from "@/hooks/use-auth";
@@ -242,8 +242,12 @@ function ReviewRow({ label, value, detail }: { label: string; value: string; det
 
 export default function Builder() {
   const [, setLocation] = useLocation();
-  const { user, isDemoMode, exitDemoMode } = useAuth();
+  const { user, isDemoMode, exitDemoMode, openAuthModal } = useAuth();
   const useApi = !!user && !isDemoMode;
+  const greetingName =
+    user?.yourName && user?.partnerName
+      ? `${user.yourName} & ${user.partnerName}`
+      : user?.yourName || null;
   const [step, setStep] = useState(1);
   const TOTAL_STEPS = 5;
   const [isSaving, setIsSaving] = useState(false);
@@ -351,7 +355,7 @@ export default function Builder() {
             Smart Budget Builder
           </div>
           <h1 className="text-4xl md:text-5xl font-bold text-primary mb-4 leading-tight font-serif">
-            Let's build a realistic foundation.
+            {greetingName ? `Let's start, ${greetingName}!` : "Let's get started!"}
           </h1>
           <p className="text-lg text-muted-foreground">
             Most couples start with an arbitrary number. We start with real market data based on your vision.
@@ -366,7 +370,7 @@ export default function Builder() {
                 <div
                   key={i}
                   className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
-                    i + 1 <= step ? "bg-primary" : "bg-muted"
+                    i + 1 <= step ? "bg-blue" : "bg-muted"
                   }`}
                 />
               ))}
@@ -761,11 +765,14 @@ export default function Builder() {
                   <p className="text-sm font-semibold text-foreground">Save your budget</p>
                   <p className="text-xs text-muted-foreground">Create a free account to keep your progress.</p>
                 </div>
-                <Link href="/auth">
-                  <Button size="sm" onClick={exitDemoMode} className="rounded-full shrink-0">
-                    Create an account
-                  </Button>
-                </Link>
+                <Button
+                  size="sm"
+                  onClick={openAuthModal}
+                  className="rounded-full shrink-0 text-white border-0"
+                  style={{ backgroundColor: "hsl(216 54% 54%)" }}
+                >
+                  Create an account
+                </Button>
               </div>
             )}
 

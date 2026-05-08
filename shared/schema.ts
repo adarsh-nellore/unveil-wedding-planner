@@ -203,3 +203,18 @@ export const insertBudgetItemSchema = createInsertSchema(budgetItems).omit({
 });
 export type InsertBudgetItem = z.infer<typeof insertBudgetItemSchema>;
 export type BudgetItem = typeof budgetItems.$inferSelect;
+
+// ── User OAuth Tokens ─────────────────────────────────────────────────────────
+
+export const userOAuthTokens = pgTable("user_oauth_tokens", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  expiresAt: timestamp("expires_at"),
+  scope: text("scope"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type OAuthToken = typeof userOAuthTokens.$inferSelect;

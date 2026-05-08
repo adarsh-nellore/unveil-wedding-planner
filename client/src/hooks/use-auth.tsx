@@ -17,6 +17,10 @@ type AuthContextType = {
   loginMutation: UseMutationResult<User, Error, AuthCredentials>;
   logoutMutation: UseMutationResult<void, Error, void>;
   registerMutation: UseMutationResult<User, Error, RegisterCredentials>;
+  showAuthModal: boolean;
+  openAuthModal: () => void;
+  closeAuthModal: () => void;
+  isGoogleLinked: boolean;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -24,6 +28,9 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [, setLocation] = useLocation();
   const [isDemoMode, setIsDemoMode] = useState(() => localStorage.getItem("demoMode") === "true");
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const openAuthModal = () => setShowAuthModal(true);
+  const closeAuthModal = () => setShowAuthModal(false);
 
   const enterDemoMode = () => {
     localStorage.setItem("demoMode", "true");
@@ -49,12 +56,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: getQueryFn({ on401: "returnNull" }),
   });
 
+  const { data: googleStatus } = useQuery<{ linked: boolean } | null>({
+    queryKey: ["/api/google/status"],
+    queryFn: getQueryFn({ on401: "returnNull" }),
+    enabled: !!user && !isDemoMode,
+  });
+  const isGoogleLinked = googleStatus?.linked ?? false;
+
   const loginMutation = useMutation<User, Error, AuthCredentials>({
     mutationFn: async (credentials) => {
       const res = await apiRequest("POST", "/api/login", credentials);
       return res.json() as Promise<User>;
     },
     onSuccess: (user) => {
+      setShowAuthModal(false);
       exitDemoMode();
       queryClient.setQueryData(["/api/user"], user);
     },
@@ -66,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return res.json() as Promise<User>;
     },
     onSuccess: (user) => {
+      setShowAuthModal(false);
       exitDemoMode();
       queryClient.setQueryData(["/api/user"], user);
     },
@@ -85,8 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     id: "demo",
     username: "demo",
     password: "",
-    yourName: localStorage.getItem("guestYourName") || "Meera",
-    partnerName: localStorage.getItem("guestPartnerName") || "Leo",
+    yourName: localStorage.getItem("guestYourName") || "",
+    partnerName: localStorage.getItem("guestPartnerName") || "",
   };
 
   return (
@@ -101,6 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loginMutation,
         logoutMutation,
         registerMutation,
+        showAuthModal,
+        openAuthModal,
+        closeAuthModal,
+        isGoogleLinked,
       }}
     >
       {children}

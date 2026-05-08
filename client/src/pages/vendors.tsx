@@ -8,6 +8,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { SaveToDriveButton } from "@/components/GoogleConnect";
+import { EmailVendorButton } from "@/components/EmailVendorModal";
 import {
   Building2, Plus, Pencil, Trash2, Check, ChevronDown, ChevronUp,
   Phone, Mail, DollarSign, AlertTriangle, Lightbulb, MessageSquare,
@@ -335,9 +337,12 @@ export default function Vendors() {
             <p className="text-muted-foreground mt-1">Track vendor status, payments, and get negotiation tips.</p>
           </div>
           {activeTab === "vendors" && (
-            <Button onClick={openAdd} className="gap-2 rounded-full self-start sm:self-auto">
-              <Plus className="w-4 h-4" /> Add Vendor
-            </Button>
+            <div className="flex items-center gap-2">
+              <SaveToDriveButton endpoint="/api/drive/export/vendors" fileName="Unveil Vendors" label="Save to Drive" />
+              <Button onClick={openAdd} className="gap-2 rounded-full self-start sm:self-auto">
+                <Plus className="w-4 h-4" /> Add Vendor
+              </Button>
+            </div>
           )}
         </div>
 
@@ -446,9 +451,12 @@ export default function Vendors() {
                                 <p className="text-sm">{vendor.contactName}</p>
                               )}
                               {vendor.email && (
-                                <a href={`mailto:${vendor.email}`} className="flex items-center gap-1.5 text-sm text-primary hover:underline">
-                                  <Mail className="w-3.5 h-3.5" /> {vendor.email}
-                                </a>
+                                <div className="flex items-center gap-2">
+                                  <a href={`mailto:${vendor.email}`} className="flex items-center gap-1.5 text-sm text-primary hover:underline">
+                                    <Mail className="w-3.5 h-3.5" /> {vendor.email}
+                                  </a>
+                                  <EmailVendorButton vendor={vendor} />
+                                </div>
                               )}
                               {vendor.phone && (
                                 <a href={`tel:${vendor.phone}`} className="flex items-center gap-1.5 text-sm text-primary hover:underline">

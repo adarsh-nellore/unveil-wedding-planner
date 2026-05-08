@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Shell } from "@/components/layout/Shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
 import { Separator } from "@/components/ui/separator";
+import { SaveToDriveButton } from "@/components/GoogleConnect";
 import {
   UploadCloud, CheckCircle2, AlertTriangle, Info, X,
   ChevronDown, ChevronUp, Copy, Star, FileText, Mail, Plus,
@@ -271,6 +272,19 @@ function SingleQuoteResult({
   onDraftEmail: () => void;
   isSaved: boolean;
 }) {
+  const driveContent = useMemo(() => {
+    const lines = [
+      `Quote Analysis`,
+      `Original Total: $${quote.originalTotal.toLocaleString()}`,
+      `Adjusted Total (with hidden fees): $${quote.adjustedTotal.toLocaleString()}`,
+      ``,
+      `Hidden / Excluded Fees:`,
+      ...quote.hiddenFees.map((f) => `  - ${f.name}: $${f.amount.toLocaleString()}`),
+      ``,
+    ];
+    return lines.join("\n");
+  }, [quote]);
+
   return (
     <div className="space-y-8 animate-in slide-in-from-bottom-8 duration-500">
       <div className="flex items-start md:items-center gap-4 bg-green-50 text-green-900 p-5 rounded-xl border border-green-200 shadow-sm">
@@ -380,6 +394,13 @@ function SingleQuoteResult({
           <Mail className="w-4 h-4" />
           Draft Email
         </Button>
+        <SaveToDriveButton
+          endpoint="/api/drive/export/quote"
+          fileName="Quote Analysis"
+          body={{ content: driveContent, fileName: "Unveil Quote Analysis.txt" }}
+          label="Save to Drive"
+          size="default"
+        />
       </div>
     </div>
   );

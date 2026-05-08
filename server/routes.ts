@@ -4,6 +4,7 @@ import passport from "passport";
 import Anthropic from "@anthropic-ai/sdk";
 import { storage } from "./storage";
 import { hashPassword } from "./auth";
+import { exportToDrive, sendGmail } from "./google";
 import {
   insertUserSchema,
   insertGuestSchema,
@@ -62,7 +63,7 @@ export async function registerRoutes(
       if (!parsed.success) {
         return res.status(400).json({ message: parsed.error.issues[0].message });
       }
-      const { username, password } = parsed.data;
+      const { username, password, yourName, partnerName } = parsed.data;
       const existing = await storage.getUserByUsername(username);
       if (existing) {
         return res.status(400).json({ message: "Username already taken" });
@@ -70,6 +71,8 @@ export async function registerRoutes(
       const user = await storage.createUser({
         username,
         password: await hashPassword(password),
+        yourName: yourName ?? "",
+        partnerName: partnerName ?? "",
       });
       req.login(user, (err) => {
         if (err) return next(err);
@@ -488,7 +491,7 @@ export async function registerRoutes(
 
   // ── AI Chat (streaming SSE) ─────────────────────────────────────────────────
 
-  app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
+  app.post("/api/ai/chat", async (req, res, next) => {
     try {
       if (!process.env.ANTHROPIC_API_KEY) {
         return res.status(503).json({ message: "AI service not configured" });
@@ -534,7 +537,7 @@ export async function registerRoutes(
 
   // ── AI Quote Analysis ───────────────────────────────────────────────────────
 
-  app.post("/api/ai/analyze-quote", requireAuth, async (req, res, next) => {
+  app.post("/api/ai/analyze-quote", async (req, res, next) => {
     try {
       if (!process.env.ANTHROPIC_API_KEY) {
         return res.status(503).json({ message: "AI service not configured" });
@@ -614,6 +617,115 @@ If the quote text is too vague to extract numbers, make reasonable estimates bas
     } catch (err) {
       next(err);
     }
+  });
+
+  // ── Google OAuth — link/unlink ───────────────────────────────────────────────
+
+  app.get("/auth/google", requireAuth, passport.authenticate("google", {
+    scope: [
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/gmail.send",
+    ],
+    accessType: "offline",
+    prompt: "consent",
+  }));
+
+  app.get("/auth/google/callback",
+    requireAuth,
+    passport.authenticate("google", { failureRedirect: "/home?google=error", session: false }),
+    (_req, res) => { res.redirect("/home?google=linked"); },
+  );
+
+  app.delete("/api/google/disconnect", requireAuth, async (req, res, next) => {
+    try {
+      await storage.deleteOAuthToken(req.user!.id, "google");
+      res.json({ ok: true });
+    } catch (err) { next(err); }
+  });
+
+  app.get("/api/google/status", requireAuth, async (req, res, next) => {
+    try {
+      const token = await storage.getOAuthToken(req.user!.id, "google");
+      res.json({ linked: !!token });
+    } catch (err) { next(err); }
+  });
+
+  // ── Google Drive export ──────────────────────────────────────────────────────
+
+  app.post("/api/drive/export/budget", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const [budgetData, categories, items] = await Promise.all([
+        storage.getBudget(userId),
+        storage.getBudgetCategories(userId),
+        storage.getBudgetItems(userId),
+      ]);
+      const total = budgetData?.totalBudget ?? 0;
+      const rows = ["Category,Target ($),Spent ($),Remaining ($)"];
+      for (const cat of categories) {
+        const spent = items.filter((i) => i.categoryId === cat.id).reduce((s, i) => s + i.cost, 0);
+        rows.push(`"${cat.name}",${cat.target},${spent},${Math.max(0, cat.target - spent)}`);
+      }
+      rows.push(`"TOTAL",${total},,`);
+      const url = await exportToDrive(userId, "Unveil Budget.csv", rows.join("\n"), "text/csv");
+      res.json({ url });
+    } catch (err) { next(err); }
+  });
+
+  app.post("/api/drive/export/guests", requireAuth, async (req, res, next) => {
+    try {
+      const guestList = await storage.getGuests(req.user!.id);
+      const rows = ["Name,Plus One,RSVP,Dietary,Table,Side,Notes"];
+      for (const g of guestList) {
+        rows.push(`"${g.name}",${g.plusOne ? "Yes" : "No"},"${g.rsvp}","${g.dietary}","${g.table}","${g.side}","${g.notes}"`);
+      }
+      const url = await exportToDrive(req.user!.id, "Unveil Guest List.csv", rows.join("\n"), "text/csv");
+      res.json({ url });
+    } catch (err) { next(err); }
+  });
+
+  app.post("/api/drive/export/milestones", requireAuth, async (req, res, next) => {
+    try {
+      const items = await storage.getMilestones(req.user!.id);
+      const rows = ["Milestone,Timeframe,Status,Target Date"];
+      for (const m of items) {
+        rows.push(`"${m.label}","${m.timeframe}","${m.done ? "Done" : "Pending"}","${m.targetDate ?? ""}"`);
+      }
+      const url = await exportToDrive(req.user!.id, "Unveil Milestones.csv", rows.join("\n"), "text/csv");
+      res.json({ url });
+    } catch (err) { next(err); }
+  });
+
+  app.post("/api/drive/export/vendors", requireAuth, async (req, res, next) => {
+    try {
+      const vendorList = await storage.getVendors(req.user!.id);
+      const rows = ["Category,Vendor,Contact,Email,Phone,Status,Deposit ($),Deposit Due,Final ($),Final Due,Notes"];
+      for (const v of vendorList) {
+        rows.push(`"${v.category}","${v.vendorName}","${v.contactName ?? ""}","${v.email ?? ""}","${v.phone ?? ""}","${v.status}",${v.depositAmount ?? ""},"${v.depositDue ?? ""}",${v.finalAmount ?? ""},"${v.finalDue ?? ""}","${v.notes ?? ""}"`);
+      }
+      const url = await exportToDrive(req.user!.id, "Unveil Vendors.csv", rows.join("\n"), "text/csv");
+      res.json({ url });
+    } catch (err) { next(err); }
+  });
+
+  app.post("/api/drive/export/quote", requireAuth, async (req, res, next) => {
+    try {
+      const { content, fileName } = req.body as { content: string; fileName?: string };
+      if (!content?.trim()) return res.status(400).json({ message: "content required" });
+      const url = await exportToDrive(req.user!.id, fileName || "Unveil Quote Analysis.txt", content, "text/plain");
+      res.json({ url });
+    } catch (err) { next(err); }
+  });
+
+  // ── Gmail send ───────────────────────────────────────────────────────────────
+
+  app.post("/api/gmail/send", requireAuth, async (req, res, next) => {
+    try {
+      const { to, subject, body } = req.body as { to: string; subject: string; body: string };
+      if (!to || !subject || !body) return res.status(400).json({ message: "to, subject, body required" });
+      await sendGmail(req.user!.id, to, subject, body);
+      res.json({ ok: true });
+    } catch (err) { next(err); }
   });
 
   return httpServer;

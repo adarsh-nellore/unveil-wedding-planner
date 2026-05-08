@@ -27,7 +27,7 @@ const registerSchema = authSchema.extend({
 type AuthForm = z.infer<typeof authSchema>;
 type RegisterForm = z.infer<typeof registerSchema>;
 
-function LoginForm() {
+export function LoginForm() {
   const { loginMutation } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -82,7 +82,7 @@ function LoginForm() {
   );
 }
 
-function RegisterForm() {
+export function RegisterForm() {
   const { registerMutation } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -181,7 +181,7 @@ export default function AuthPage() {
       <div className="w-full max-w-md">
         <div className="flex items-center justify-center gap-2 mb-8">
           <Sparkles className="w-6 h-6 text-accent" />
-          <span style={{ fontFamily: "'Caveat', cursive" }} className="text-3xl font-bold text-primary">
+          <span style={{ fontFamily: "'Marcellus', Georgia, serif", fontSize: "2rem" }} className="text-primary">
             Unveil
           </span>
         </div>
