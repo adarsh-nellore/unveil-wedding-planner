@@ -7,7 +7,7 @@ import { CheckCircle2, FileText, UploadCloud, X, Mail, Search, TrendingDown, Pla
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
-import heroVideo from "@assets/background_video_1777670396721.mp4";
+import heroVideo from "@assets/Video_for_preview_1778637056989.mp4";
 import heroPoster from "@assets/NYPICHPDPICT000012633621_1778636922565.webp";
 import screenshotHome from "@assets/Screenshot_2026-04-23_at_12.18.13_PM_1778217135427.png";
 import screenshotQuickAccess from "@assets/Screenshot_2026-04-23_at_12.18.31_PM_1778217135427.png";
@@ -250,8 +250,15 @@ export default function Home() {
 
   const [showVideoOverlay, setShowVideoOverlay] = useState(true);
   const explainerVideoRef = useRef<HTMLVideoElement>(null);
-  const [showHeroVideo, setShowHeroVideo] = useState(false);
   const heroVideoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const el = heroVideoRef.current;
+    if (!el) return;
+    const play = () => { el.muted = true; el.play().catch(() => {}); };
+    if (document.readyState === "complete") { play(); }
+    else { window.addEventListener("load", play, { once: true }); }
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -475,28 +482,11 @@ export default function Home() {
               src={heroVideo}
               poster={heroPoster}
               playsInline
-              controls={showHeroVideo}
+              muted
+              loop
               className="w-full block"
               style={{ display: "block", background: "#111" }}
             />
-            {!showHeroVideo && (
-              <button
-                onClick={() => {
-                  setShowHeroVideo(true);
-                  setTimeout(() => heroVideoRef.current?.play(), 50);
-                }}
-                className="absolute inset-0 flex flex-col items-center justify-center gap-3 w-full h-full transition-opacity hover:opacity-90"
-                style={{ background: "rgba(10,10,20,0.42)" }}
-                aria-label="Play video"
-              >
-                <div
-                  className="flex items-center justify-center rounded-full"
-                  style={{ width: 64, height: 64, background: "rgba(255,255,255,0.92)", boxShadow: "0 4px 24px rgba(0,0,0,0.3)" }}
-                >
-                  <Play className="w-7 h-7" style={{ color: "#1a1a2e", marginLeft: 3 }} fill="currentColor" />
-                </div>
-              </button>
-            )}
           </div>
         </div>
       </div>
