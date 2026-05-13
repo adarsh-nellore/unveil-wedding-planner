@@ -445,10 +445,10 @@ export default function Home() {
             className="text-4xl md:text-5xl lg:text-6xl font-semibold leading-[1.15] mb-5 text-white"
             style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
           >
-            Lift the veil on wedding costs.
+            Don't overpay for your wedding.
           </h1>
           <p className="text-lg md:text-xl leading-relaxed max-w-2xl font-medium mb-8" style={{ color: "rgba(255,255,255,0.75)" }}>
-            Unveil is a wedding planning platform that gives you real price comparisons, expert guidance, and a clear plan so you make smart, confident decisions.
+            Couples who plan with Unveil save thousands — with real price benchmarks, hidden fee detection, and a clear budget built around your vision.
           </p>
           <button
             onClick={openEarlyAccess}
