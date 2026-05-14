@@ -1,52 +1,50 @@
 import { useState, useRef, useEffect, useMemo } from "react";
+import { Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { analyzeQuoteWithAI } from "@/lib/analyze-quote";
+import { CURRENCY_OPTIONS } from "@/lib/currencies";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 import { Shell } from "@/components/layout/Shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
-import { Separator } from "@/components/ui/separator";
-import { SaveToDriveButton } from "@/components/GoogleConnect";
+import { QuoteAnalysisPanel } from "@/components/QuoteAnalysisPanel";
 import {
-  UploadCloud, CheckCircle2, AlertTriangle, Info, X,
-  ChevronDown, ChevronUp, Copy, Star, FileText, Mail, Plus,
+  type HiddenFee,
+  type NormalizedQuote,
+  type ServerQuote,
+  serverQuoteToNormalized,
+  normalizeHiddenFees as sharedNormalizeHiddenFees,
+} from "@/lib/quote-types";
+import {
+  UploadCloud, CheckCircle2, AlertTriangle, X,
+  ChevronDown, ChevronUp, Copy, FileText, Plus, GitCompare, Library, ArrowRight,
 } from "lucide-react";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface HiddenFee {
-  name: string;
-  amount: number;
-  severity: "warning" | "info";
-}
-
-interface NormalizedQuote {
-  id: string;
-  vendorName: string;
-  fileName: string;
-  originalTotal: number;
-  adjustedTotal: number;
-  hiddenFees: HiddenFee[];
-}
-
-interface CompareSlot {
+interface QuoteEntry {
+  entryId: string;
   vendorName: string;
   category: string;
   file: File | null;
-  fileName: string;
   quoteText: string;
+  quotedAmount: string;
+  /** User-specified source currency for this quote. Defaults to USD. */
+  currencyHint: string;
   status: "empty" | "ready" | "analyzing" | "done";
   result: NormalizedQuote | null;
+  analyzeError: string | null;
 }
 
 type EmailTemplateType =
@@ -73,58 +71,213 @@ const VENDOR_CATEGORIES = [
 ];
 
 // ─── AI helpers ───────────────────────────────────────────────────────────────
+// analyzeQuoteWithAI lives in client/src/lib/analyze-quote.ts — single source
+// of truth shared with the dashboard's upload paths.
 
-async function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      // Strip the data URL prefix ("data:...;base64,")
-      resolve(result.split(",")[1] ?? "");
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+interface QuoteComparePayload {
+  vendorName: string;
+  category: string;
+  originalTotal: number;
+  adjustedTotal: number;
+  hiddenFees: HiddenFee[];
+  summary: string;
+  tips: string[];
+  typicalBenchmark: string;
 }
 
-async function analyzeQuoteWithAI(
-  quoteText: string,
-  vendorName: string,
-  category: string,
-  file?: File | null,
-): Promise<NormalizedQuote> {
-  let fileData: { base64: string; mimeType: string; fileName: string } | undefined;
-  if (file) {
-    fileData = {
-      base64: await fileToBase64(file),
-      mimeType: file.type || "application/octet-stream",
-      fileName: file.name,
-    };
-  }
+interface QuoteComparisonInsights {
+  overview: string;
+  differences: string[];
+  valueTake: string;
+  finePrintWatchouts: string[];
+  questionsToAsk: string[];
+}
 
-  const response = await fetch("/api/ai/analyze-quote", {
+function quoteResultToComparePayload(q: NormalizedQuote): QuoteComparePayload {
+  return {
+    vendorName: q.vendorName,
+    category: q.category,
+    originalTotal: q.originalTotal,
+    adjustedTotal: q.adjustedTotal,
+    hiddenFees: q.hiddenFees,
+    summary: q.summary,
+    tips: q.tips,
+    typicalBenchmark: q.typicalBenchmark,
+  };
+}
+
+function normalizeInsightsStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x): x is string => typeof x === "string")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function parseCompareInsights(raw: unknown): QuoteComparisonInsights {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Invalid comparison payload");
+  }
+  const d = raw as Record<string, unknown>;
+  return {
+    overview: typeof d.overview === "string" ? d.overview : "",
+    differences: normalizeInsightsStringArray(d.differences),
+    valueTake: typeof d.valueTake === "string" ? d.valueTake : "",
+    finePrintWatchouts: normalizeInsightsStringArray(d.finePrintWatchouts),
+    questionsToAsk: normalizeInsightsStringArray(d.questionsToAsk),
+  };
+}
+
+async function compareQuotesWithAI(a: QuoteComparePayload, b: QuoteComparePayload): Promise<QuoteComparisonInsights> {
+  const response = await fetch("/api/ai/compare-quotes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ quoteText, vendorName, category, fileData }),
+    body: JSON.stringify({ quoteA: a, quoteB: b }),
   });
   if (!response.ok) {
-    const err = await response.json().catch(() => ({ message: "Analysis failed" }));
-    throw new Error((err as { message?: string }).message || "Analysis failed");
+    const err = await response.json().catch(() => ({ message: "Comparison failed" }));
+    throw new Error((err as { message?: string }).message || "Comparison failed");
   }
-  const data = await response.json() as {
-    originalTotal: number;
-    adjustedTotal: number;
-    hiddenFees: HiddenFee[];
-    summary?: string;
-  };
-  return {
-    id: Math.random().toString(36).slice(2),
-    vendorName: vendorName || "Unknown Vendor",
-    fileName: file?.name ?? (quoteText ? "Pasted quote" : "Unknown"),
-    originalTotal: data.originalTotal,
-    adjustedTotal: data.adjustedTotal,
-    hiddenFees: data.hiddenFees,
-  };
+  const json = await response.json();
+  return parseCompareInsights(json);
+}
+
+function ComparisonSummary({
+  qa,
+  qb,
+  insights,
+  onSave,
+  saved,
+  saving,
+}: {
+  qa: NormalizedQuote;
+  qb: NormalizedQuote;
+  insights: QuoteComparisonInsights;
+  onSave: () => void;
+  saved: boolean;
+  saving: boolean;
+}) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const winner = qa.adjustedTotal <= qb.adjustedTotal ? qa : qb;
+  const diff = Math.abs(qa.adjustedTotal - qb.adjustedTotal);
+  const hasExtras =
+    insights.differences.length > 0 ||
+    insights.valueTake.trim().length > 0 ||
+    insights.finePrintWatchouts.length > 0 ||
+    insights.questionsToAsk.length > 0;
+
+  const rows: { label: string; a: string; b: string }[] = [
+    { label: "Vendor", a: qa.vendorName, b: qb.vendorName },
+    { label: "Quoted total", a: `$${qa.originalTotal.toLocaleString()}`, b: `$${qb.originalTotal.toLocaleString()}` },
+    { label: "True all-in", a: `$${qa.adjustedTotal.toLocaleString()}`, b: `$${qb.adjustedTotal.toLocaleString()}` },
+    { label: "Hidden fees", a: String(qa.hiddenFees.length), b: String(qb.hiddenFees.length) },
+  ];
+
+  return (
+    <div className="space-y-4 text-sm max-h-[70vh] overflow-y-auto pr-1">
+      <div className="rounded-xl border border-primary/30 bg-primary/[0.04] px-4 py-3">
+        <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Best all-in value</p>
+        <p className="text-lg font-serif font-bold text-foreground mt-0.5">
+          {winner.vendorName} — ${winner.adjustedTotal.toLocaleString()}
+          {diff > 0 && <span className="text-xs font-normal text-muted-foreground ml-2">${diff.toLocaleString()} cheaper</span>}
+        </p>
+      </div>
+
+      <div className="rounded-xl border border-border overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-muted-foreground text-[10px] uppercase tracking-widest">
+            <tr>
+              <th className="text-left font-bold px-4 py-2"></th>
+              <th className="text-left font-bold px-4 py-2">{qa.vendorName}</th>
+              <th className="text-left font-bold px-4 py-2">{qb.vendorName}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.label} className={i % 2 === 0 ? "" : "bg-muted/20"}>
+                <td className="px-4 py-2 text-muted-foreground">{r.label}</td>
+                <td className="px-4 py-2 text-foreground">{r.a}</td>
+                <td className="px-4 py-2 text-foreground">{r.b}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {insights.overview.trim() && (
+        <p className="text-sm text-foreground leading-relaxed">{insights.overview}</p>
+      )}
+
+      {hasExtras && (
+        <div className="rounded-xl border border-border overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setDetailsOpen((v) => !v)}
+            className="w-full flex items-center justify-between px-4 py-2.5 text-left hover:bg-muted/30 transition-colors"
+          >
+            <span className="text-xs font-medium text-muted-foreground">Show full breakdown</span>
+            {detailsOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+          </button>
+          {detailsOpen && (
+            <div className="px-4 pb-4 pt-2 border-t border-border space-y-4 animate-in fade-in slide-in-from-top-1 duration-150">
+              {insights.differences.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5">Key differences</p>
+                  <ul className="list-disc pl-5 space-y-1 text-foreground">
+                    {insights.differences.map((t, i) => <li key={i}>{t}</li>)}
+                  </ul>
+                </div>
+              )}
+              {insights.valueTake.trim() && (
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5">Value & trade-offs</p>
+                  <p className="text-foreground leading-relaxed">{insights.valueTake}</p>
+                </div>
+              )}
+              {insights.finePrintWatchouts.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-amber-700 mb-1.5">Fine print watchouts</p>
+                  <ul className="list-disc pl-5 space-y-1 text-foreground">
+                    {insights.finePrintWatchouts.map((t, i) => <li key={i}>{t}</li>)}
+                  </ul>
+                </div>
+              )}
+              {insights.questionsToAsk.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1.5">Questions to ask</p>
+                  <ul className="list-disc pl-5 space-y-1 text-foreground">
+                    {insights.questionsToAsk.map((t, i) => <li key={i}>{t}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-2 pt-1 border-t border-border">
+        <Button
+          type="button"
+          size="sm"
+          variant={saved ? "outline" : "default"}
+          className="rounded-full gap-1.5"
+          disabled={saved || saving}
+          onClick={onSave}
+        >
+          {saved ? (
+            <><CheckCircle2 className="w-3.5 h-3.5" /> Saved to library</>
+          ) : saving ? (
+            <>
+              <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin inline-block align-middle" />
+              Saving…
+            </>
+          ) : (
+            <><Plus className="w-3.5 h-3.5" /> Save comparison</>
+          )}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 // ─── Email template generators ────────────────────────────────────────────────
@@ -259,467 +412,155 @@ Warm regards,
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function SingleQuoteResult({
+function emailTemplateDescription(t: EmailTemplateType): string {
+  switch (t) {
+    case "initial-inquiry":
+      return "First contact with a new vendor — introduces your event and asks for availability and pricing.";
+    case "follow-up-no-response":
+      return "Polite follow-up to send 7-10 days after your initial inquiry with no reply.";
+    case "follow-up-after-quote":
+      return "Sent after receiving a quote — asks clarifying questions before making a decision.";
+    case "booking-confirmation":
+      return "Confirms your booking and outlines the agreed terms and next steps.";
+    case "clarification":
+      return "Asks the vendor to explain fees and charges not included in their quoted total.";
+    case "negotiation":
+      return "Friendly negotiation email when the all-in cost exceeds your budget.";
+  }
+}
+
+function buildEmailTextsFromQuote(
+  quote: NormalizedQuote,
+  weddingDate: string,
+  guestCount: string,
+): Record<EmailTemplateType, string> {
+  const cat = quote.category || "Venue";
+  const vendorName = quote.vendorName;
+  return {
+    "initial-inquiry": generateInitialInquiryEmail(vendorName, cat, weddingDate, guestCount),
+    "follow-up-no-response": generateFollowUpNoResponseEmail(vendorName, cat),
+    "follow-up-after-quote": generateFollowUpAfterQuoteEmail(vendorName, cat),
+    "booking-confirmation": generateBookingConfirmationEmail(vendorName, cat),
+    clarification: generateClarificationEmail(quote),
+    negotiation: generateNegotiationEmail(quote),
+  };
+}
+
+/** Draft template source before analysis (sample fee lines matching prior outreach stubs). */
+function stubNormalizedQuoteForEmails(vendorName: string, category: string): NormalizedQuote {
+  return {
+    id: "stub-draft",
+    vendorName: vendorName.trim() || "[Vendor Name]",
+    fileName: "",
+    category,
+    originalTotal: 25000,
+    adjustedTotal: 32000,
+    currency: "USD",
+    fxRate: "1",
+    originalTotalSource: 25000,
+    adjustedTotalSource: 32000,
+    hiddenFees: [
+      { name: "22% Administrative Fee", amount: 5500, severity: "warning" },
+      { name: "Local Tax (8.875%)", amount: 2219, severity: "warning" },
+    ],
+    summary: "",
+    tips: [],
+    typicalBenchmark: "",
+  };
+}
+
+function PerQuoteEmailTemplates({
   quote,
-  onReset,
-  onSave,
-  onDraftEmail,
-  isSaved,
+  usesPlaceholderTotals,
+  suppressHeader,
+  className,
 }: {
   quote: NormalizedQuote;
-  onReset: () => void;
-  onSave: () => void;
-  onDraftEmail: () => void;
-  isSaved: boolean;
+  usesPlaceholderTotals: boolean;
+  suppressHeader?: boolean;
+  className?: string;
 }) {
-  const driveContent = useMemo(() => {
-    const lines = [
-      `Quote Analysis`,
-      `Original Total: $${quote.originalTotal.toLocaleString()}`,
-      `Adjusted Total (with hidden fees): $${quote.adjustedTotal.toLocaleString()}`,
-      ``,
-      `Hidden / Excluded Fees:`,
-      ...quote.hiddenFees.map((f) => `  - ${f.name}: $${f.amount.toLocaleString()}`),
-      ``,
-    ];
-    return lines.join("\n");
-  }, [quote]);
-
-  return (
-    <div className="space-y-8 animate-in slide-in-from-bottom-8 duration-500">
-      <div className="flex items-start md:items-center gap-4 bg-green-50 text-green-900 p-5 rounded-xl border border-green-200 shadow-sm">
-        <CheckCircle2 className="w-6 h-6 shrink-0 mt-0.5 md:mt-0" />
-        <div className="text-sm md:text-base">
-          <span className="font-semibold">Extraction complete!</span> We found{" "}
-          <strong>{quote.hiddenFees.length} hidden costs</strong> the vendor excluded from their
-          "grand total."
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-        {/* Original */}
-        <Card className="bg-card border-border shadow-sm opacity-80">
-          <CardHeader className="bg-muted/40 border-b border-border pb-4">
-            <CardTitle className="text-base flex flex-col gap-2">
-              <span className="text-muted-foreground font-normal uppercase tracking-wider text-xs">
-                What you saw
-              </span>
-              <div className="flex justify-between items-center">
-                <span className="font-serif text-xl text-primary">Vendor's "Grand Total"</span>
-                <span className="font-serif text-3xl font-bold">
-                  ${quote.originalTotal.toLocaleString()}
-                </span>
-              </div>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6">
-            <div className="flex gap-2 text-xs text-muted-foreground bg-muted/50 p-3 rounded border border-border/50">
-              <Info className="w-4 h-4 shrink-0" />
-              <p className="italic leading-relaxed">
-                "Note: Tax, administrative fees, and required rentals are not included in this
-                estimate and will be applied to the final invoice."
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Adjusted */}
-        <Card className="border-accent/50 shadow-xl relative overflow-hidden transform lg:scale-105 z-10 bg-card">
-          <div className="absolute top-0 right-0 bg-accent text-accent-foreground text-xs font-bold px-4 py-1.5 rounded-bl-lg shadow-sm">
-            TRUE ALL-IN COST
-          </div>
-          <div className="absolute top-0 left-0 w-2 h-full bg-accent" />
-          <CardHeader className="bg-accent/5 border-b border-border pt-8 pb-4">
-            <CardTitle className="text-base flex flex-col gap-2">
-              <span className="text-primary font-normal uppercase tracking-wider text-xs">
-                What you'll actually pay
-              </span>
-              <div className="flex justify-between items-center">
-                <span className="font-serif text-xl text-primary font-bold">
-                  Unveil Adjusted Total
-                </span>
-                <span className="font-serif text-4xl font-bold text-primary">
-                  ${quote.adjustedTotal.toLocaleString()}
-                </span>
-              </div>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6 space-y-3">
-            <div className="flex justify-between text-sm items-center">
-              <span className="text-muted-foreground font-medium">Base Quote</span>
-              <span className="font-semibold">${quote.originalTotal.toLocaleString()}</span>
-            </div>
-            {quote.hiddenFees.map((fee, i) => (
-              <div
-                key={i}
-                className={`flex justify-between text-sm p-3 rounded-lg border items-center ${
-                  fee.severity === "warning"
-                    ? "text-amber-900 bg-amber-50 border-amber-100"
-                    : "text-blue-900 bg-blue-50 border-blue-100"
-                }`}
-              >
-                <span className="flex items-center gap-2 font-medium">
-                  <AlertTriangle
-                    className={`w-4 h-4 ${
-                      fee.severity === "warning" ? "text-amber-600" : "text-blue-500"
-                    }`}
-                  />
-                  {fee.name}
-                </span>
-                <span className="font-bold">+${fee.amount.toLocaleString()}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-border">
-        <Button variant="outline" size="lg" className="rounded-full" onClick={onReset}>
-          Upload Another Quote
-        </Button>
-        <Button
-          variant="outline"
-          size="lg"
-          className="rounded-full gap-2"
-          onClick={onSave}
-          disabled={isSaved}
-        >
-          {isSaved ? (
-            <><CheckCircle2 className="w-4 h-4" /> Saved</>
-          ) : (
-            <><Plus className="w-4 h-4" /> Save to Library</>
-          )}
-        </Button>
-        <Button size="lg" className="rounded-full px-8 gap-2" onClick={onDraftEmail}>
-          <Mail className="w-4 h-4" />
-          Draft Email
-        </Button>
-        <SaveToDriveButton
-          endpoint="/api/drive/export/quote"
-          fileName="Quote Analysis"
-          body={{ content: driveContent, fileName: "Unveil Quote Analysis.txt" }}
-          label="Save to Drive"
-          size="default"
-        />
-      </div>
-    </div>
+  // Post-analysis flow defaults to "clarification" (richest analysis-aware
+  // draft); pre-analysis flow keeps "follow-up-after-quote" so the placeholder
+  // copy still reads naturally.
+  const hasAnalysis = !usesPlaceholderTotals;
+  const [activeTemplate, setActiveTemplate] = useState<EmailTemplateType>(
+    hasAnalysis ? "clarification" : "follow-up-after-quote",
   );
-}
-
-function CompareUploadSlot({
-  slot,
-  label,
-  optional,
-  onChange,
-}: {
-  slot: CompareSlot;
-  label: string;
-  optional?: boolean;
-  onChange: (updates: Partial<CompareSlot>) => void;
-}) {
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const borderClass: Record<CompareSlot["status"], string> = {
-    empty: "border-border",
-    ready: "border-primary/40 bg-primary/[0.02]",
-    analyzing: "border-accent/60 bg-accent/5",
-    done: "border-green-400/50 bg-green-50/30",
-  };
-
-  const disabled = slot.status === "analyzing" || slot.status === "done";
-
-  const computeReady = (vendorName: string, quoteText: string, file: File | null) =>
-    vendorName.trim() && (quoteText.trim() || !!file);
-
-  return (
-    <div className={`rounded-xl border-2 p-4 space-y-3 transition-all ${borderClass[slot.status]}`}>
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold text-primary">{label}</span>
-        <div className="flex items-center gap-2">
-          {optional && <Badge variant="outline" className="text-xs">Optional</Badge>}
-          {slot.status === "analyzing" && (
-            <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          )}
-          {slot.status === "done" && <CheckCircle2 className="w-4 h-4 text-green-600" />}
-        </div>
-      </div>
-
-      <Input
-        className="h-9 text-sm"
-        placeholder="Vendor name (e.g. Grand Ballroom)"
-        value={slot.vendorName}
-        onChange={(e) => {
-          const vendorName = e.target.value;
-          onChange({ vendorName, status: computeReady(vendorName, slot.quoteText, slot.file) ? "ready" : "empty" });
-        }}
-        disabled={disabled}
-      />
-
-      <select
-        value={slot.category}
-        onChange={(e) => onChange({ category: e.target.value })}
-        disabled={disabled}
-        className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
-      >
-        {VENDOR_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-      </select>
-
-      {/* File upload */}
-      {slot.file ? (
-        <div className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2 border border-border">
-          <div className="flex items-center gap-2 text-xs min-w-0">
-            <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-            <span className="truncate">{slot.file.name}</span>
-          </div>
-          {!disabled && (
-            <button
-              type="button"
-              onClick={() => {
-                onChange({ file: null, fileName: "", status: computeReady(slot.vendorName, slot.quoteText, null) ? "ready" : "empty" });
-              }}
-              className="text-muted-foreground hover:text-foreground ml-2 shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={disabled}
-          className="w-full flex items-center justify-center gap-2 border border-dashed border-border rounded-lg py-2.5 px-3 text-xs text-muted-foreground hover:border-primary/50 hover:text-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <UploadCloud className="w-4 h-4 shrink-0" />
-          Upload PDF, JPG, or PNG
-        </button>
-      )}
-
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".pdf,.jpg,.jpeg,.png"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0] ?? null;
-          onChange({ file, fileName: file?.name ?? "", status: computeReady(slot.vendorName, slot.quoteText, file) ? "ready" : "empty" });
-          e.target.value = "";
-        }}
-      />
-
-      {/* Text paste — optional if file uploaded */}
-      <Textarea
-        placeholder={slot.file ? "Optional: paste additional context or notes..." : "Paste the quote text here — pricing, fees, package details..."}
-        value={slot.quoteText}
-        onChange={(e) => {
-          const quoteText = e.target.value;
-          onChange({ quoteText, status: computeReady(slot.vendorName, quoteText, slot.file) ? "ready" : "empty" });
-        }}
-        disabled={disabled}
-        className="text-sm resize-none h-24"
-      />
-    </div>
+  const [weddingDate, setWeddingDate] = useState("");
+  const [guestCount, setGuestCount] = useState("");
+  // Static-generator output (used as fallback + pre-analysis source of truth).
+  const [emailTexts, setEmailTexts] = useState<Record<EmailTemplateType, string>>(() =>
+    buildEmailTextsFromQuote(quote, "", ""),
   );
-}
-
-function CompareResults({
-  slots,
-  bestSlot,
-  selectedQuoteId,
-  onSelect,
-  onSave,
-  onDraftEmail,
-  savedQuoteIds,
-}: {
-  slots: CompareSlot[];
-  bestSlot: CompareSlot | null;
-  selectedQuoteId: string | null;
-  onSelect: (id: string) => void;
-  onSave: (quote: NormalizedQuote) => void;
-  onDraftEmail: (quote: NormalizedQuote) => void;
-  savedQuoteIds: string[];
-}) {
-  const cheapestTotal = bestSlot?.result?.adjustedTotal ?? 0;
-
-  const nextBest = slots
-    .filter((s) => s !== bestSlot && s.result)
-    .reduce<CompareSlot | null>((acc, s) => {
-      if (!acc?.result) return s;
-      return (s.result?.adjustedTotal ?? Infinity) < (acc.result?.adjustedTotal ?? Infinity) ? s : acc;
-    }, null);
-
-  return (
-    <div className="space-y-8 animate-in slide-in-from-bottom-4 duration-500">
-      {bestSlot?.result && (
-        <div className="bg-primary/5 border border-primary/20 rounded-xl p-5 flex gap-4 items-start">
-          <Star className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-          <div>
-            <div className="font-semibold text-primary mb-1">
-              Unveil Recommends: {bestSlot.result.vendorName}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {bestSlot.result.vendorName} has the lowest true all-in cost at $
-              {bestSlot.result.adjustedTotal.toLocaleString()} after accounting for all hidden fees.
-              {nextBest?.result &&
-                ` That's $${(nextBest.result.adjustedTotal - bestSlot.result.adjustedTotal).toLocaleString()} less than ${nextBest.result.vendorName}.`}
-            </p>
-          </div>
-        </div>
-      )}
-
-      <div
-        className={`grid grid-cols-1 gap-4 ${
-          slots.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"
-        }`}
-      >
-        {slots.map((slot, i) => {
-          if (!slot.result) return null;
-          const q = slot.result;
-          const isBest = slot === bestSlot;
-          const isSelected = selectedQuoteId === q.id;
-          const isSaved = savedQuoteIds.includes(q.id);
-          const delta = q.adjustedTotal - cheapestTotal;
-
-          return (
-            <Card
-              key={q.id}
-              className={`transition-all relative ${
-                isBest
-                  ? "border-primary shadow-lg"
-                  : isSelected
-                  ? "border-accent shadow-md"
-                  : "border-border"
-              }`}
-            >
-              {isBest && (
-                <div className="absolute top-0 right-0 bg-primary text-primary-foreground text-xs font-bold px-3 py-1 rounded-bl-lg">
-                  Best Value
-                </div>
-              )}
-              <CardHeader className="pb-3 border-b border-border">
-                <div className="text-xs uppercase tracking-wider text-muted-foreground mb-1">
-                  Quote {String.fromCharCode(65 + i)}
-                </div>
-                <div className="font-bold text-primary text-lg font-serif">{q.vendorName}</div>
-                <div className="text-xs text-muted-foreground truncate">{q.fileName}</div>
-              </CardHeader>
-              <CardContent className="pt-4 space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Quoted total</span>
-                  <span className="line-through text-muted-foreground">
-                    ${q.originalTotal.toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex justify-between font-bold">
-                  <span className="text-sm">True all-in cost</span>
-                  <span className="text-xl font-serif text-primary">
-                    ${q.adjustedTotal.toLocaleString()}
-                  </span>
-                </div>
-                {delta > 0 && (
-                  <div className="text-xs text-amber-600 font-medium">
-                    +${delta.toLocaleString()} vs. cheapest
-                  </div>
-                )}
-                <Separator />
-                <div className="space-y-2">
-                  <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Hidden Fees
-                  </div>
-                  {q.hiddenFees.map((fee, j) => (
-                    <div key={j} className="flex justify-between text-xs">
-                      <span className="text-muted-foreground flex items-center gap-1">
-                        <AlertTriangle
-                          className={`w-3 h-3 ${
-                            fee.severity === "warning" ? "text-amber-500" : "text-blue-400"
-                          }`}
-                        />
-                        {fee.name}
-                      </span>
-                      <span className="font-medium">+${fee.amount.toLocaleString()}</span>
-                    </div>
-                  ))}
-                </div>
-                <Separator />
-                <div className="space-y-2 pt-1">
-                  <Button
-                    size="sm"
-                    variant={isSelected ? "default" : "outline"}
-                    className="w-full rounded-full"
-                    onClick={() => onSelect(q.id)}
-                  >
-                    {isSelected ? "Selected" : "Select This Quote"}
-                  </Button>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1 rounded-full text-xs"
-                      onClick={() => onSave(q)}
-                      disabled={isSaved}
-                    >
-                      {isSaved ? "Saved" : "Save"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1 rounded-full gap-1 text-xs"
-                      onClick={() => onDraftEmail(q)}
-                    >
-                      <Mail className="w-3 h-3" />
-                      Draft Email
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ─── Expanded Email Dialog ─────────────────────────────────────────────────────
-
-function DraftEmailDialog({
-  open,
-  onClose,
-  quote,
-}: {
-  open: boolean;
-  onClose: () => void;
-  quote: NormalizedQuote | null;
-}) {
-  const [activeTemplate, setActiveTemplate] = useState<EmailTemplateType>("clarification");
-  const [emailTexts, setEmailTexts] = useState<Record<EmailTemplateType, string>>({
-    "initial-inquiry": "",
-    "follow-up-no-response": "",
-    "follow-up-after-quote": "",
-    "booking-confirmation": "",
-    clarification: "",
-    negotiation: "",
-  });
+  // AI-drafted overrides, keyed by templateType, only relevant when hasAnalysis.
+  const [aiDrafts, setAiDrafts] = useState<Partial<Record<EmailTemplateType, string>>>({});
+  const [draftLoading, setDraftLoading] = useState<EmailTemplateType | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (quote) {
-      const vendorName = quote.vendorName;
-      setEmailTexts({
-        "initial-inquiry": generateInitialInquiryEmail(vendorName, "Venue", "", ""),
-        "follow-up-no-response": generateFollowUpNoResponseEmail(vendorName, "Venue"),
-        "follow-up-after-quote": generateFollowUpAfterQuoteEmail(vendorName, "Venue"),
-        "booking-confirmation": generateBookingConfirmationEmail(vendorName, "Venue"),
-        clarification: generateClarificationEmail(quote),
-        negotiation: generateNegotiationEmail(quote),
-      });
-    }
-  }, [quote]);
+    setEmailTexts(buildEmailTextsFromQuote(quote, weddingDate, guestCount));
+  }, [quote, weddingDate, guestCount]);
 
-  const currentText = emailTexts[activeTemplate];
+  // Reset cached AI drafts when the underlying analysis changes (new vendor,
+  // re-run, etc.).
+  useEffect(() => {
+    setAiDrafts({});
+  }, [quote.vendorName, quote.adjustedTotal, quote.originalTotal, quote.hiddenFees.length]);
+
+  // Fetch an AI draft for the active template when there's an analysis to draw
+  // from. Cached per templateType.
+  useEffect(() => {
+    if (!hasAnalysis) return;
+    if (aiDrafts[activeTemplate] !== undefined) return;
+    if (draftLoading === activeTemplate) return;
+    let cancelled = false;
+    (async () => {
+      setDraftLoading(activeTemplate);
+      try {
+        const res = await apiRequest("POST", "/api/ai/draft-email", {
+          quote: {
+            vendorName: quote.vendorName,
+            category: quote.category,
+            currency: quote.currency,
+            fxRate: quote.fxRate,
+            originalTotal: quote.originalTotal,
+            adjustedTotal: quote.adjustedTotal,
+            originalTotalSource: quote.originalTotalSource,
+            adjustedTotalSource: quote.adjustedTotalSource,
+            hiddenFees: quote.hiddenFees,
+            summary: quote.summary,
+            tips: quote.tips,
+            typicalBenchmark: quote.typicalBenchmark,
+          },
+          templateType: activeTemplate,
+          weddingDate: weddingDate || undefined,
+          guestCount: guestCount || undefined,
+        });
+        const data = await res.json() as { subject?: string; body?: string };
+        const subject = (data.subject || "").trim();
+        const body = (data.body || "").trim();
+        if (!subject && !body) throw new Error("Empty draft");
+        const combined = subject ? `Subject: ${subject}\n\n${body}` : body;
+        if (!cancelled) setAiDrafts((prev) => ({ ...prev, [activeTemplate]: combined }));
+      } catch {
+        // Silent fallback — UI keeps showing the static draft.
+      } finally {
+        if (!cancelled) setDraftLoading((cur) => (cur === activeTemplate ? null : cur));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [hasAnalysis, activeTemplate, quote, weddingDate, guestCount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const currentText = aiDrafts[activeTemplate] ?? emailTexts[activeTemplate];
   const setCurrentText = (val: string) => {
-    setEmailTexts((prev) => ({ ...prev, [activeTemplate]: val }));
+    if (hasAnalysis) {
+      setAiDrafts((prev) => ({ ...prev, [activeTemplate]: val }));
+    } else {
+      setEmailTexts((prev) => ({ ...prev, [activeTemplate]: val }));
+    }
   };
+  const isDrafting = draftLoading === activeTemplate;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(currentText);
@@ -728,190 +569,74 @@ function DraftEmailDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent className="max-w-2xl flex flex-col max-h-[90vh]">
-        <DialogHeader>
-          <DialogTitle className="font-serif text-primary">Draft Vendor Email</DialogTitle>
-          <DialogDescription>
-            {quote?.vendorName} — select a template, review, and edit before sending
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex-1 flex flex-col min-h-0 space-y-3">
-          {/* Template selector */}
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground uppercase tracking-wider">Email Template</Label>
-            <select
-              value={activeTemplate}
-              onChange={(e) => setActiveTemplate(e.target.value as EmailTemplateType)}
-              className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              {(Object.keys(TEMPLATE_LABELS) as EmailTemplateType[]).map((key) => (
-                <option key={key} value={key}>{TEMPLATE_LABELS[key]}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Template description */}
-          <div className="text-xs text-muted-foreground bg-muted/40 rounded-lg px-3 py-2 border border-border">
-            {activeTemplate === "initial-inquiry" && "First contact with a new vendor — introduces your event and asks for availability and pricing."}
-            {activeTemplate === "follow-up-no-response" && "Polite follow-up to send 7-10 days after your initial inquiry with no reply."}
-            {activeTemplate === "follow-up-after-quote" && "Sent after receiving a quote — asks clarifying questions before making a decision."}
-            {activeTemplate === "booking-confirmation" && "Confirms your booking and outlines the agreed terms and next steps."}
-            {activeTemplate === "clarification" && "Asks the vendor to explain fees and charges not included in their quoted total."}
-            {activeTemplate === "negotiation" && "Friendly negotiation email when the all-in cost exceeds your budget."}
-          </div>
-
-          {/* Editable text */}
-          <Textarea
-            className="flex-1 min-h-[260px] text-sm resize-none font-mono"
-            value={currentText}
-            onChange={(e) => setCurrentText(e.target.value)}
-          />
+    <div
+      className={`rounded-xl border border-border bg-card p-5 space-y-4 ${suppressHeader ? "" : "mt-6"} ${className ?? ""}`}
+    >
+      {suppressHeader ? null : (
+        <div className="flex items-center gap-2">
+          <FileText className="w-4 h-4 text-primary shrink-0" />
+          <h3 className="font-serif font-bold text-primary">Email templates</h3>
         </div>
-
-        <div className="flex justify-end pt-4 border-t border-border mt-2">
-          <Button onClick={handleCopy} className="gap-2 rounded-full">
-            {copied ? (
-              <><CheckCircle2 className="w-4 h-4" /> Copied!</>
-            ) : (
-              <><Copy className="w-4 h-4" /> Copy to Clipboard</>
-            )}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Outreach Templates Panel ──────────────────────────────────────────────────
-
-function OutreachTemplatesPanel() {
-  const [vendorName, setVendorName] = useState("");
-  const [category, setCategory] = useState("Venue");
-  const [weddingDate, setWeddingDate] = useState("");
-  const [guestCount, setGuestCount] = useState("");
-  const [templateType, setTemplateType] = useState<EmailTemplateType>("initial-inquiry");
-  const [emailText, setEmailText] = useState("");
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let text = "";
-    switch (templateType) {
-      case "initial-inquiry":
-        text = generateInitialInquiryEmail(vendorName, category, weddingDate, guestCount);
-        break;
-      case "follow-up-no-response":
-        text = generateFollowUpNoResponseEmail(vendorName, category);
-        break;
-      case "follow-up-after-quote":
-        text = generateFollowUpAfterQuoteEmail(vendorName, category);
-        break;
-      case "booking-confirmation":
-        text = generateBookingConfirmationEmail(vendorName, category);
-        break;
-      case "clarification":
-        text = generateClarificationEmail({
-          id: "stub",
-          vendorName: vendorName || "[Vendor Name]",
-          fileName: "",
-          originalTotal: 25000,
-          adjustedTotal: 32000,
-          hiddenFees: [
-            { name: "22% Administrative Fee", amount: 5500, severity: "warning" },
-            { name: "Local Tax (8.875%)", amount: 2219, severity: "warning" },
-          ],
-        });
-        break;
-      case "negotiation":
-        text = generateNegotiationEmail({
-          id: "stub",
-          vendorName: vendorName || "[Vendor Name]",
-          fileName: "",
-          originalTotal: 25000,
-          adjustedTotal: 32000,
-          hiddenFees: [],
-        });
-        break;
-    }
-    setEmailText(text);
-  }, [templateType, vendorName, category, weddingDate, guestCount]);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(emailText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className="space-y-6">
-      <p className="text-muted-foreground text-sm">
-        Select a template type and fill in your details. The email auto-populates based on your inputs — edit freely before sending.
+      )}
+      <p className="text-xs text-muted-foreground">
+        Generated for{" "}
+        <span className="font-medium text-foreground">{quote.vendorName}</span> ({quote.category}).
+        {usesPlaceholderTotals
+          ? " Clarification / negotiation drafts use placeholder dollar amounts until you run Analyze Quote for this vendor."
+          : " Amounts reflect the analyzed totals for this vendor. Edit before sending."}
       </p>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <Label className="text-sm">Template Type</Label>
-          <select
-            value={templateType}
-            onChange={(e) => setTemplateType(e.target.value as EmailTemplateType)}
-            className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
-          >
-            {(Object.keys(TEMPLATE_LABELS) as EmailTemplateType[]).map((key) => (
-              <option key={key} value={key}>{TEMPLATE_LABELS[key]}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label className="text-sm">Vendor Category</Label>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
-          >
-            {VENDOR_CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label className="text-sm">Vendor / Business Name</Label>
-          <Input
-            placeholder="e.g. The Grand Ballroom"
-            value={vendorName}
-            onChange={(e) => setVendorName(e.target.value)}
-            className="h-10"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label className="text-sm">Wedding Date</Label>
-          <Input
-            placeholder="e.g. June 14, 2027"
-            value={weddingDate}
-            onChange={(e) => setWeddingDate(e.target.value)}
-            className="h-10"
-          />
-        </div>
-
-        {templateType === "initial-inquiry" && (
-          <div className="space-y-1.5 md:col-span-2">
-            <Label className="text-sm">Estimated Guest Count</Label>
+      {activeTemplate === "initial-inquiry" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs">Wedding date</Label>
+            <Input
+              placeholder="e.g. June 14, 2027"
+              value={weddingDate}
+              onChange={(e) => setWeddingDate(e.target.value)}
+              className="h-9 text-sm"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Guest count</Label>
             <Input
               placeholder="e.g. 120"
               value={guestCount}
               onChange={(e) => setGuestCount(e.target.value)}
-              className="h-10"
+              className="h-9 text-sm"
             />
           </div>
-        )}
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground uppercase tracking-wider">Template</Label>
+        <select
+          value={activeTemplate}
+          onChange={(e) => setActiveTemplate(e.target.value as EmailTemplateType)}
+          className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          {(Object.keys(TEMPLATE_LABELS) as EmailTemplateType[]).map((key) => (
+            <option key={key} value={key}>{TEMPLATE_LABELS[key]}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="text-xs text-muted-foreground bg-muted/40 rounded-lg px-3 py-2 border border-border">
+        {emailTemplateDescription(activeTemplate)}
       </div>
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label className="text-sm">Generated Email</Label>
+          <Label className="text-sm flex items-center gap-2">
+            Email draft
+            {isDrafting && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+                <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                Drafting from analysis…
+              </span>
+            )}
+          </Label>
           <Button size="sm" variant="outline" className="gap-2 rounded-full text-xs" onClick={handleCopy}>
             {copied ? (
               <><CheckCircle2 className="w-3.5 h-3.5" /> Copied!</>
@@ -921,108 +646,718 @@ function OutreachTemplatesPanel() {
           </Button>
         </div>
         <Textarea
-          className="min-h-[320px] text-sm font-mono resize-none"
-          value={emailText}
-          onChange={(e) => setEmailText(e.target.value)}
+          className="min-h-[220px] text-sm font-mono resize-none"
+          value={currentText}
+          onChange={(e) => setCurrentText(e.target.value)}
         />
         <p className="text-xs text-muted-foreground">
-          Edit the template above before copying. Fields in [brackets] need to be personalized.
+          Fields in [brackets] need to be personalized before you send.
         </p>
       </div>
     </div>
   );
 }
 
+function computeEntryReady(_vendorName: string, quoteText: string, file: File | null, quotedAmount = ""): boolean {
+  // Either a file, pasted text, or a typed dollar amount is enough — vendor name is optional.
+  return quoteText.trim().length > 0 || file !== null || quotedAmount.trim().length > 0;
+}
+
+function entryStatusAfterInputChange(
+  vendorName: string,
+  quoteText: string,
+  file: File | null,
+  current: QuoteEntry["status"],
+): QuoteEntry["status"] {
+  if (current === "done" || current === "analyzing") return current;
+  return computeEntryReady(vendorName, quoteText, file) ? "ready" : "empty";
+}
+
+const ENTRY_BORDER: Record<QuoteEntry["status"], string> = {
+  empty: "border-border",
+  ready: "border-primary/40 bg-primary/[0.02]",
+  analyzing: "border-accent/60 bg-accent/5",
+  done: "border-green-400/50 bg-green-50/30",
+};
+
+function QuoteEntryCard({
+  entry,
+  index,
+  canRemove,
+  isSaved,
+  saving,
+  compareIncluded,
+  compareCheckboxDisabled,
+  compareHelperSentence,
+  compareReady,
+  compareHelperOverall,
+  compareLoading,
+  onCompare,
+  onChange,
+  onRemove,
+  onAnalyze,
+  onClearAnalysis,
+  onSave,
+  onCompareIncludedChange,
+}: {
+  entry: QuoteEntry;
+  index: number;
+  canRemove: boolean;
+  isSaved: boolean;
+  saving: boolean;
+  compareIncluded: boolean;
+  compareCheckboxDisabled: boolean;
+  compareHelperSentence: string;
+  compareReady: boolean;
+  compareHelperOverall: string;
+  compareLoading: boolean;
+  onCompare: () => void;
+  onChange: (updates: Partial<QuoteEntry>) => void;
+  onRemove: () => void;
+  onAnalyze: () => void;
+  onClearAnalysis: () => void;
+  onSave: () => void;
+  onCompareIncludedChange: (checked: boolean) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const disabled = entry.status === "analyzing" || entry.status === "done";
+  const ready = computeEntryReady(entry.vendorName, entry.quoteText, entry.file, entry.quotedAmount);
+  const analyzed = entry.status === "done" && entry.result;
+  const [manualOpen, setManualOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const headerLabel = entry.vendorName.trim() || `Quote ${index + 1}`;
+
+  return (
+    <Card className={`border-2 overflow-hidden relative transition-all ${ENTRY_BORDER[entry.status]}`}>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3 space-y-0 border-b border-border bg-muted/30">
+        <CardTitle className="text-base font-serif">{headerLabel}</CardTitle>
+        <div className="flex items-center gap-2">
+          {entry.status === "analyzing" && (
+            <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          )}
+          {entry.status === "done" && <CheckCircle2 className="w-4 h-4 text-green-600" />}
+          {canRemove && (
+            <Button type="button" variant="ghost" size="sm" className="h-8 text-muted-foreground" onClick={onRemove}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent className="p-4 md:p-6 space-y-4 relative">
+        {/* Currency picker — defaults to USD; the AI uses this as a source-currency hint. */}
+        {entry.status !== "done" && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>Quote currency</span>
+            <select
+              value={entry.currencyHint || "USD"}
+              onChange={(e) => onChange({ currencyHint: e.target.value })}
+              disabled={disabled}
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <option key={c.code} value={c.code}>{c.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {entry.status === "analyzing" && (
+          <div className="absolute inset-0 bg-background/60 backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-3 rounded-b-xl">
+            <div className="w-10 h-10 border-4 border-accent border-t-primary rounded-full animate-spin" />
+            <div className="text-center px-4">
+              <div className="text-sm font-bold font-serif text-primary">Analyzing proposal...</div>
+              <p className="text-xs text-muted-foreground mt-1">Extracting line items, spotting hidden fees...</p>
+            </div>
+          </div>
+        )}
+
+        {/* Upload zone + file-input + manual-entry expander are only useful
+            on cards that haven't been analyzed yet. Library entries and any
+            local card flipped to `done` should show ONLY the analysis output. */}
+        {entry.status !== "done" && (<>
+        {/* ── Upload zone — primary affordance ── */}
+        {entry.file ? (
+          <div className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2.5 border border-border">
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
+              <span className="truncate">{entry.file.name}</span>
+              <span className="text-xs text-muted-foreground shrink-0">
+                ({(entry.file.size / 1024).toFixed(0)} KB)
+              </span>
+            </div>
+            {!disabled && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({
+                    file: null,
+                    status: entryStatusAfterInputChange(entry.vendorName, entry.quoteText, null, entry.status),
+                  })
+                }
+                className="text-muted-foreground hover:text-foreground ml-2 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={disabled}
+            className="w-full flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border rounded-xl py-10 text-sm text-muted-foreground hover:border-primary/50 hover:text-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <UploadCloud className="w-7 h-7 shrink-0" />
+            <span className="font-medium">Upload quote (PDF, JPG, or PNG)</span>
+            <span className="text-xs text-muted-foreground/70">We'll extract totals and flag hidden fees.</span>
+          </button>
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0] ?? null;
+            onChange({
+              file,
+              status: entryStatusAfterInputChange(entry.vendorName, entry.quoteText, file, entry.status),
+            });
+            e.target.value = "";
+          }}
+        />
+
+        {/* ── Optional manual entry expander ── */}
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setManualOpen((v) => !v)}
+            className="w-full flex items-center justify-between px-4 py-2.5 text-left hover:bg-muted/30 transition-colors"
+          >
+            <span className="text-xs font-medium text-muted-foreground">Or add details manually</span>
+            {manualOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+          </button>
+          {manualOpen && (
+            <div className="px-4 pb-4 pt-1 border-t border-border space-y-3 animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Vendor name</Label>
+                  <Input
+                    placeholder="e.g. Grand Ballroom Events"
+                    value={entry.vendorName}
+                    onChange={(e) => {
+                      const vendorName = e.target.value;
+                      onChange({
+                        vendorName,
+                        status: entryStatusAfterInputChange(vendorName, entry.quoteText, entry.file, entry.status),
+                      });
+                    }}
+                    className="h-9 text-sm"
+                    disabled={disabled}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Vendor category</Label>
+                  <select
+                    value={entry.category}
+                    onChange={(e) => onChange({ category: e.target.value })}
+                    disabled={disabled}
+                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                  >
+                    {VENDOR_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Quoted amount (optional)</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2 text-muted-foreground text-sm">$</span>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="e.g. 12,000"
+                    value={entry.quotedAmount}
+                    onChange={(e) => {
+                      const quotedAmount = e.target.value;
+                      onChange({
+                        quotedAmount,
+                        status: computeEntryReady(entry.vendorName, entry.quoteText, entry.file, quotedAmount)
+                          ? (entry.status === "done" || entry.status === "analyzing" ? entry.status : "ready" as const)
+                          : (entry.status === "done" || entry.status === "analyzing" ? entry.status : "empty" as const),
+                      });
+                    }}
+                    className="h-9 pl-7 text-sm"
+                    disabled={disabled}
+                  />
+                </div>
+                <p className="text-[10px] text-muted-foreground">The vendor's headline total, if you already know it. We'll still flag hidden fees on top.</p>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">
+                  {entry.file ? "Additional context (optional)" : "Quote text"}
+                </Label>
+                <Textarea
+                  placeholder={
+                    entry.file
+                      ? "Optional: paste extra notes, fine print, or context to supplement the file..."
+                      : "Paste the vendor's quote, pricing proposal, or email here..."
+                  }
+                  value={entry.quoteText}
+                  onChange={(e) => {
+                    const quoteText = e.target.value;
+                    onChange({
+                      quoteText,
+                      status: entryStatusAfterInputChange(entry.vendorName, quoteText, entry.file, entry.status),
+                    });
+                  }}
+                  className="min-h-[100px] text-sm resize-none"
+                  disabled={disabled}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+        </>)}
+
+        {entry.analyzeError ? (
+          <div className="flex items-start gap-2 text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2 border border-destructive/20">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            {entry.analyzeError}
+          </div>
+        ) : null}
+
+        <div className="space-y-1.5">
+          <div className="flex gap-2">
+            {entry.status !== "done" && (
+              <Button
+                size="lg"
+                className="flex-1 rounded-full shadow-md"
+                disabled={!ready || entry.status === "analyzing"}
+                onClick={onAnalyze}
+              >
+                Analyze Quote
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="lg"
+              variant={compareReady ? "default" : "outline"}
+              className={`${entry.status === "done" ? "flex-1" : ""} rounded-full gap-2 shadow-sm`}
+              disabled={!compareReady || compareLoading}
+              onClick={onCompare}
+              title={compareHelperOverall}
+            >
+              {compareLoading ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin inline-block align-middle" />
+                  Comparing…
+                </>
+              ) : (
+                <>
+                  <GitCompare className="w-4 h-4" />
+                  Compare
+                </>
+              )}
+            </Button>
+          </div>
+          {!compareReady && (
+            <p className="text-xs text-muted-foreground px-1">{compareHelperOverall}</p>
+          )}
+        </div>
+
+        {/* ── Post-analyze surfaces ── */}
+        {entry.result && entry.status === "done" ? (
+          <>
+            <QuoteAnalysisPanel
+              quote={entry.result}
+              onClearAnalysis={onClearAnalysis}
+              onSave={onSave}
+              isSaved={isSaved}
+              saving={saving}
+              saveLabel={isSaved ? "Saved to library" : "Save to library"}
+            />
+
+            {/* Comparison checkbox — only relevant after analyze */}
+            <div className="rounded-xl border border-border bg-muted/20 px-4 py-3">
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id={`compare-quote-${entry.entryId}`}
+                  checked={compareIncluded}
+                  disabled={compareCheckboxDisabled}
+                  onCheckedChange={(v) => {
+                    if (v === "indeterminate") return;
+                    onCompareIncludedChange(Boolean(v));
+                  }}
+                  className="mt-1"
+                  aria-labelledby={`compare-quote-label-${entry.entryId}`}
+                />
+                <div className="space-y-0.5 min-w-0 flex-1">
+                  <Label
+                    id={`compare-quote-label-${entry.entryId}`}
+                    htmlFor={`compare-quote-${entry.entryId}`}
+                    className={`text-sm font-medium leading-snug cursor-pointer ${compareCheckboxDisabled ? "text-muted-foreground" : ""}`}
+                  >
+                    Include in AI comparison
+                  </Label>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{compareHelperSentence}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Email templates accordion — collapsed by default */}
+            <div className="rounded-xl border border-border bg-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setEmailOpen((v) => !v)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/30 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-sm font-medium text-foreground">Draft a follow-up email</span>
+                </div>
+                {emailOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+              </button>
+              {emailOpen && (
+                <div className="px-4 pb-4 pt-0 border-t border-border animate-in fade-in slide-in-from-top-1 duration-150">
+                  <PerQuoteEmailTemplates quote={entry.result} usesPlaceholderTotals={false} />
+                </div>
+              )}
+            </div>
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-const emptySlot = (): CompareSlot => ({
-  vendorName: "", category: "Venue", file: null, fileName: "", quoteText: "", status: "empty", result: null,
-});
+function newQuoteEntry(): QuoteEntry {
+  return {
+    entryId: Math.random().toString(36).slice(2),
+    vendorName: "",
+    category: "Venue",
+    file: null,
+    quoteText: "",
+    quotedAmount: "",
+    currencyHint: "USD",
+    status: "empty",
+    result: null,
+    analyzeError: null,
+  };
+}
 
 export default function QuoteNormalizer() {
-  // Single mode
-  const singleFileRef = useRef<HTMLInputElement>(null);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
-  const [singleResult, setSingleResult] = useState<NormalizedQuote | null>(null);
-  const [singleVendorName, setSingleVendorName] = useState("");
-  const [singleCategory, setSingleCategory] = useState("Venue");
-  const [singleQuoteText, setSingleQuoteText] = useState("");
-  const [singleFile, setSingleFile] = useState<File | null>(null);
+  const { toast } = useToast();
+  const { user, isDemoMode, openAuthModal } = useAuth();
+  const isSignedIn = !!user && !isDemoMode;
+  const [quoteEntries, setQuoteEntries] = useState<QuoteEntry[]>([newQuoteEntry()]);
+  /** Local-entry IDs that have already been persisted to /api/quotes this session. */
+  const [savedEntryIds, setSavedEntryIds] = useState<Record<string, boolean>>({});
+  const [savingEntryId, setSavingEntryId] = useState<string | null>(null);
 
-  // Compare mode
-  const [compareSlots, setCompareSlots] = useState<CompareSlot[]>([emptySlot(), emptySlot(), emptySlot()]);
-  const [compareAnalyzing, setCompareAnalyzing] = useState(false);
-  const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
+  // The persisted library lives server-side now; we fetch it for the count
+  // surfaced on the "View Quote Library" link. The default queryFn returns
+  // `null` for 401s, so guard the select against non-array data.
+  const { data: rawLibrary } = useQuery<ServerQuote[] | null>({
+    queryKey: ["/api/quotes"],
+    enabled: isSignedIn,
+  });
+  const librarySize = Array.isArray(rawLibrary) ? rawLibrary.length : 0;
 
-  // Quote library
-  const [savedQuotes, setSavedQuotes] = useState<NormalizedQuote[]>([]);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  // ── Rehydrate from `?quoteId=...` so the dashboard's "Open full analysis" deep-link
+  //    drops the user into a fully analyzed entry, just like they'd uploaded the file.
+  const hydratedRef = useRef(false);
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const quoteId = params.get("quoteId");
+    if (!quoteId) return;
+    if (!Array.isArray(rawLibrary)) return; // wait until library loads
+    const match = rawLibrary.find((q) => q.id === quoteId);
+    if (!match) {
+      hydratedRef.current = true;
+      return;
+    }
+    const normalized = serverQuoteToNormalized(match);
+    const hydratedEntry: QuoteEntry = {
+      entryId: Math.random().toString(36).slice(2),
+      vendorName: normalized.vendorName,
+      category: normalized.category || "Venue",
+      file: null,
+      quoteText: "",
+      quotedAmount: String(normalized.originalTotal || ""),
+      currencyHint: normalized.currency || "USD",
+      status: "done",
+      result: normalized,
+      analyzeError: null,
+    };
+    setQuoteEntries((prev) => {
+      // If the first entry is empty (initial newQuoteEntry), replace it.
+      const isFirstEmpty = prev.length === 1 && prev[0].status === "empty" && !prev[0].file && !prev[0].quoteText.trim();
+      return isFirstEmpty ? [hydratedEntry] : [hydratedEntry, ...prev];
+    });
+    setSavedEntryIds((prev) => ({ ...prev, [hydratedEntry.entryId]: true }));
+    hydratedRef.current = true;
+    // Strip the param so a refresh doesn't re-hydrate.
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("quoteId");
+      window.history.replaceState({}, "", url.toString());
+    } catch { /* noop */ }
+  }, [rawLibrary]);
 
-  // Email dialog
-  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
-  const [emailQuote, setEmailQuote] = useState<NormalizedQuote | null>(null);
+  // Library quotes (saved from /dashboard or this page) are surfaced as
+  // already-analyzed entries on the analyzer so the user can run comparison
+  // against quotes uploaded from any surface. Synthetic entryId prefix avoids
+  // collisions with local in-progress entries.
+  const libraryEntries = useMemo<QuoteEntry[]>(() => {
+    if (!Array.isArray(rawLibrary)) return [];
+    return rawLibrary
+      .slice()
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .map((q) => {
+        const normalized = serverQuoteToNormalized(q);
+        return {
+          entryId: `lib:${q.id}`,
+          vendorName: normalized.vendorName,
+          category: normalized.category || "Venue",
+          file: null,
+          quoteText: "",
+          quotedAmount: String(normalized.originalTotal || ""),
+          currencyHint: normalized.currency || "USD",
+          status: "done" as const,
+          result: normalized,
+          analyzeError: null,
+        };
+      });
+  }, [rawLibrary]);
 
-  const saveToLibrary = (quote: NormalizedQuote) => {
-    setSavedQuotes((prev) => (prev.find((q) => q.id === quote.id) ? prev : [...prev, quote]));
+  /** Up to two entry IDs, in selection order — maps to Quote A / Quote B when comparing */
+  const [compareEntryIds, setCompareEntryIds] = useState<string[]>([]);
+  const [compareDialogOpen, setCompareDialogOpen] = useState(false);
+  const [compareInsights, setCompareInsights] = useState<QuoteComparisonInsights | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
+  const [comparisonSaved, setComparisonSaved] = useState(false);
+  const [comparisonSaving, setComparisonSaving] = useState(false);
+
+  const saveQuoteToLibrary = async (entry: QuoteEntry) => {
+    if (!entry.result) return;
+    if (!isSignedIn) {
+      toast({
+        title: "Sign up to save quotes",
+        description: "Create a free account to keep this analysis in your library and auto-add it to your budget.",
+      });
+      openAuthModal();
+      return;
+    }
+    setSavingEntryId(entry.entryId);
+    try {
+      // Replace "Unknown Vendor" (analyzer's placeholder when vendor wasn't typed)
+      // with the file basename or a category-aware fallback, so library + budget rows
+      // never read "Unknown Vendor — quote".
+      const rawVendor = (entry.result.vendorName || "").trim();
+      const isUnknown = !rawVendor || /^unknown vendor$/i.test(rawVendor);
+      const fromFile = entry.result.fileName?.replace(/\.[^.]+$/, "").trim() || "";
+      const vendorName = !isUnknown
+        ? rawVendor
+        : (fromFile || (entry.result.category ? `Untitled ${entry.result.category} quote` : "Untitled quote"));
+
+      const res = await apiRequest("POST", "/api/quotes", {
+        vendorName,
+        fileName: entry.result.fileName,
+        category: entry.result.category,
+        originalTotal: Math.max(0, Math.round(entry.result.originalTotal || 0)),
+        adjustedTotal: Math.max(0, Math.round(entry.result.adjustedTotal || 0)),
+        hiddenFees: JSON.stringify(entry.result.hiddenFees ?? []),
+        summary: entry.result.summary,
+        tips: entry.result.tips,
+        typicalBenchmark: entry.result.typicalBenchmark,
+        source: "quote-analyzer",
+      });
+      const body = (await res.json()) as { quote: ServerQuote; linkedBudgetItem: { id: string } | null };
+      setSavedEntryIds((prev) => ({ ...prev, [entry.entryId]: true }));
+      queryClient.invalidateQueries({ queryKey: ["/api/quotes"] });
+      if (body.linkedBudgetItem) {
+        queryClient.invalidateQueries({ queryKey: ["/api/budget/items"] });
+        toast({
+          title: "Saved to library",
+          description: `Added to your ${entry.result.category} budget.`,
+        });
+      } else {
+        toast({
+          title: "Saved to library",
+          description: entry.result.category
+            ? `No matching "${entry.result.category}" category. Open the library to apply it.`
+            : "Open the library to apply it to a category.",
+        });
+      }
+    } catch (err) {
+      toast({
+        title: "Couldn't save",
+        description: err instanceof Error ? err.message : "Try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingEntryId(null);
+    }
   };
 
-  const openDraftEmail = (quote: NormalizedQuote) => {
-    setEmailQuote(quote);
-    setEmailDialogOpen(true);
+  const updateEntry = (entryId: string, updates: Partial<QuoteEntry>) => {
+    setQuoteEntries((prev) => prev.map((e) => (e.entryId === entryId ? { ...e, ...updates } : e)));
   };
 
-  const updateCompareSlot = (idx: number, updates: Partial<CompareSlot>) => {
-    setCompareSlots((prev) => prev.map((s, i) => (i === idx ? { ...s, ...updates } : s)));
+  const handleCompareCheckbox = (entryId: string, checked: boolean) => {
+    setCompareEntryIds((prev) => {
+      if (!checked) return prev.filter((id) => id !== entryId);
+      if (prev.includes(entryId)) return prev;
+      if (prev.length >= 2) return prev;
+      return [...prev, entryId];
+    });
+    setCompareError(null);
   };
 
-  const handleAnalyzeAll = async () => {
-    const readySlots = compareSlots.filter((s) => s.status === "ready");
-    if (readySlots.length < 2) return;
+  const resolvedCompareQuotes = useMemo(() => {
+    const [aId, bId] = compareEntryIds;
+    if (!aId || !bId) return null;
+    const pool = [...libraryEntries, ...quoteEntries];
+    const aEntry = pool.find((e) => e.entryId === aId);
+    const bEntry = pool.find((e) => e.entryId === bId);
+    const qa = aEntry?.result ?? null;
+    const qb = bEntry?.result ?? null;
+    if (!qa || !qb) return null;
+    return { qa, qb };
+  }, [compareEntryIds, quoteEntries, libraryEntries]);
 
-    // Snapshot slots before setting them to "analyzing"
-    const snapshot = [...compareSlots];
+  const runComparison = async () => {
+    if (!resolvedCompareQuotes) return;
+    setCompareLoading(true);
+    setCompareError(null);
+    setComparisonSaved(false);
+    try {
+      const payloadA = quoteResultToComparePayload(resolvedCompareQuotes.qa);
+      const payloadB = quoteResultToComparePayload(resolvedCompareQuotes.qb);
+      const insights = await compareQuotesWithAI(payloadA, payloadB);
+      setCompareInsights(insights);
+      setCompareDialogOpen(true);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Something went wrong. Try again.";
+      setCompareError(message);
+    } finally {
+      setCompareLoading(false);
+    }
+  };
 
-    setCompareAnalyzing(true);
-    setCompareSlots((prev) =>
-      prev.map((s) => (s.status === "ready" ? { ...s, status: "analyzing" as const } : s))
+  const saveComparison = async () => {
+    if (!resolvedCompareQuotes || !compareInsights) return;
+    if (!isSignedIn) {
+      toast({
+        title: "Sign up to save comparisons",
+        description: "Create a free account to keep your comparisons.",
+      });
+      openAuthModal();
+      return;
+    }
+    setComparisonSaving(true);
+    try {
+      const { qa, qb } = resolvedCompareQuotes;
+      await apiRequest("POST", "/api/quote-comparisons", {
+        vendorAName: qa.vendorName,
+        vendorBName: qb.vendorName,
+        adjustedTotalA: qa.adjustedTotal,
+        adjustedTotalB: qb.adjustedTotal,
+        // The NormalizedQuote `id` is a client-side random slug — only persist
+        // it as quoteAId/quoteBId if the user already saved each individual quote.
+        quoteAId: null,
+        quoteBId: null,
+        insights: JSON.stringify(compareInsights),
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/quote-comparisons"] });
+      setComparisonSaved(true);
+      toast({ title: "Comparison saved", description: "Find it in your Quote Library." });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Couldn't save the comparison.";
+      toast({ title: "Save failed", description: message, variant: "destructive" });
+    } finally {
+      setComparisonSaving(false);
+    }
+  };
+
+  const handleAnalyzeEntry = async (entry: QuoteEntry) => {
+    if (!computeEntryReady(entry.vendorName, entry.quoteText, entry.file, entry.quotedAmount)) return;
+    const entryId = entry.entryId;
+
+    setQuoteEntries((prev) =>
+      prev.map((e) => (e.entryId === entryId ? { ...e, status: "analyzing" as const, analyzeError: null } : e)),
     );
 
-    const results = await Promise.allSettled(
-      snapshot.map((s) =>
-        s.status === "ready"
-          ? analyzeQuoteWithAI(s.quoteText, s.vendorName, s.category, s.file)
-          : Promise.resolve(null)
-      )
-    );
-
-    setCompareSlots((prev) =>
-      prev.map((s, i) => {
-        if (s.status !== "analyzing") return s;
-        const outcome = results[i];
-        if (outcome.status === "fulfilled" && outcome.value) {
-          return { ...s, status: "done" as const, result: outcome.value };
-        }
-        return { ...s, status: "empty" as const };
-      })
-    );
-    setCompareAnalyzing(false);
+    try {
+      const amount = entry.quotedAmount.replace(/[^0-9.]/g, "").trim();
+      const payloadQuoteText = amount
+        ? `Vendor stated total: $${amount}\n\n${entry.quoteText}`.trim()
+        : entry.quoteText;
+      const result = await analyzeQuoteWithAI(payloadQuoteText, entry.vendorName, entry.category, entry.file, entry.currencyHint || "USD");
+      setQuoteEntries((prev) =>
+        prev.map((e) =>
+          e.entryId === entryId ? { ...e, status: "done" as const, result, analyzeError: null } : e,
+        ),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Analysis failed. Please try again.";
+      setQuoteEntries((prev) =>
+        prev.map((e) =>
+          e.entryId === entryId
+            ? {
+                ...e,
+                status: computeEntryReady(e.vendorName, e.quoteText, e.file) ? ("ready" as const) : ("empty" as const),
+                analyzeError: message,
+                result: null,
+              }
+            : e,
+        ),
+      );
+    }
   };
 
-  const doneSlots = compareSlots.filter((s) => s.status === "done" && s.result !== null);
-  const bestSlot =
-    doneSlots.length > 0
-      ? doneSlots.reduce((a, b) =>
-          (a.result?.adjustedTotal ?? Infinity) <= (b.result?.adjustedTotal ?? Infinity) ? a : b
-        )
-      : null;
+  const clearEntryAnalysis = (entryId: string) => {
+    setCompareEntryIds((prev) => prev.filter((id) => id !== entryId));
+    setSavedEntryIds((prev) => {
+      if (!prev[entryId]) return prev;
+      const next = { ...prev };
+      delete next[entryId];
+      return next;
+    });
+    setQuoteEntries((prev) =>
+      prev.map((e) => {
+        if (e.entryId !== entryId) return e;
+        const ready = computeEntryReady(e.vendorName, e.quoteText, e.file);
+        return {
+          ...e,
+          result: null,
+          analyzeError: null,
+          status: ready ? "ready" : "empty",
+        };
+      }),
+    );
+  };
 
-  const readyCount = compareSlots.filter((s) => s.status === "ready").length;
+  const removeQuoteEntry = (entryId: string) => {
+    setCompareEntryIds((prev) => prev.filter((id) => id !== entryId));
+    setSavedEntryIds((prev) => {
+      if (!prev[entryId]) return prev;
+      const next = { ...prev };
+      delete next[entryId];
+      return next;
+    });
+    setQuoteEntries((prev) => prev.filter((e) => e.entryId !== entryId));
+  };
 
   return (
     <Shell>
       <div className="p-4 md:p-8 max-w-5xl mx-auto space-y-8 animate-in fade-in duration-500">
-        {/* Header */}
         <div className="border-b border-border pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <h1 className="text-4xl font-bold text-primary mb-3 font-serif">
@@ -1034,250 +1369,110 @@ export default function QuoteNormalizer() {
             </p>
           </div>
 
-          {savedQuotes.length > 0 && (
-            <Collapsible open={libraryOpen} onOpenChange={setLibraryOpen}>
-              <CollapsibleTrigger asChild>
-                <Button variant="outline" className="shrink-0 gap-2">
-                  <FileText className="w-4 h-4" />
-                  Quote Library ({savedQuotes.length})
-                  {libraryOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="mt-3 w-full md:w-72">
-                <div className="bg-card border border-border rounded-xl p-4 space-y-1">
-                  {savedQuotes.map((q) => (
-                    <div
-                      key={q.id}
-                      className="flex items-center justify-between gap-4 py-2 border-b border-border last:border-0"
-                    >
-                      <div>
-                        <div className="text-sm font-medium">{q.vendorName}</div>
-                        <div className="text-xs text-muted-foreground truncate max-w-[140px]">{q.fileName}</div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-sm font-bold text-primary">${q.adjustedTotal.toLocaleString()}</div>
-                        <div className="text-xs text-muted-foreground line-through">${q.originalTotal.toLocaleString()}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          )}
+          <Link href="/quotes">
+            <Button variant="outline" className="shrink-0 gap-2 rounded-full">
+              <Library className="w-4 h-4" />
+              {librarySize > 0
+                ? `View Quote Library (${librarySize})`
+                : "View Quote Library"}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
         </div>
 
-        {/* Tabs */}
-        <Tabs defaultValue="single">
-          <TabsList className="mb-6">
-            <TabsTrigger value="single">Single Quote</TabsTrigger>
-            <TabsTrigger value="compare">Compare Quotes</TabsTrigger>
-            <TabsTrigger value="templates">Email Templates</TabsTrigger>
-          </TabsList>
-
-          {/* ── Single Quote Tab ── */}
-          <TabsContent value="single" className="space-y-8">
-            {!singleResult ? (
-              <Card className="border-border bg-card overflow-hidden relative">
-                {analyzing && (
-                  <div className="absolute inset-0 bg-background/60 backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-4">
-                    <div className="w-12 h-12 border-4 border-accent border-t-primary rounded-full animate-spin" />
-                    <div className="text-center">
-                      <div className="text-lg font-bold font-serif text-primary">Analyzing proposal...</div>
-                      <p className="text-sm text-muted-foreground mt-1">Extracting line items, spotting hidden fees...</p>
-                    </div>
+        <div className="space-y-6">
+            <Dialog open={compareDialogOpen} onOpenChange={setCompareDialogOpen}>
+              <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle className="font-serif flex items-center gap-2">
+                    <GitCompare className="w-5 h-5 text-primary" />
+                    Compare quotes
+                  </DialogTitle>
+                  <DialogDescription>
+                    {resolvedCompareQuotes
+                      ? `${resolvedCompareQuotes.qa.vendorName} vs ${resolvedCompareQuotes.qb.vendorName}`
+                      : "Side-by-side AI read on totals, gaps, and what to clarify."}
+                  </DialogDescription>
+                </DialogHeader>
+                {compareInsights && resolvedCompareQuotes ? (
+                  <ComparisonSummary
+                    qa={resolvedCompareQuotes.qa}
+                    qb={resolvedCompareQuotes.qb}
+                    insights={compareInsights}
+                    onSave={saveComparison}
+                    saved={comparisonSaved}
+                    saving={comparisonSaving}
+                  />
+                ) : (
+                  <div className="text-sm text-muted-foreground py-6 text-center">
+                    Insights will appear after the comparison completes.
                   </div>
                 )}
-                <CardContent className="p-6 space-y-5">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label className="text-sm">Vendor Name</Label>
-                      <Input
-                        placeholder="e.g. Grand Ballroom Events"
-                        value={singleVendorName}
-                        onChange={(e) => setSingleVendorName(e.target.value)}
-                        className="h-10"
-                        disabled={analyzing}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-sm">Vendor Category</Label>
-                      <select
-                        value={singleCategory}
-                        onChange={(e) => setSingleCategory(e.target.value)}
-                        disabled={analyzing}
-                        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
-                      >
-                        {VENDOR_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </div>
-                  </div>
+              </DialogContent>
+            </Dialog>
 
-                  {/* File upload */}
-                  <div className="space-y-1.5">
-                    <Label className="text-sm">Upload Quote File</Label>
-                    {singleFile ? (
-                      <div className="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2.5 border border-border">
-                        <div className="flex items-center gap-2 text-sm min-w-0">
-                          <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
-                          <span className="truncate">{singleFile.name}</span>
-                          <span className="text-xs text-muted-foreground shrink-0">
-                            ({(singleFile.size / 1024).toFixed(0)} KB)
-                          </span>
-                        </div>
-                        {!analyzing && (
-                          <button
-                            type="button"
-                            onClick={() => setSingleFile(null)}
-                            className="text-muted-foreground hover:text-foreground ml-2 shrink-0"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => singleFileRef.current?.click()}
-                        disabled={analyzing}
-                        className="w-full flex items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg py-4 text-sm text-muted-foreground hover:border-primary/50 hover:text-primary transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <UploadCloud className="w-5 h-5 shrink-0" />
-                        Upload PDF, JPG, or PNG
-                      </button>
-                    )}
-                    <input
-                      ref={singleFileRef}
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      className="hidden"
-                      onChange={(e) => { setSingleFile(e.target.files?.[0] ?? null); e.target.value = ""; }}
-                    />
-                  </div>
+            {[...libraryEntries, ...quoteEntries].map((entry, idx) => {
+              const isLibrary = entry.entryId.startsWith("lib:");
+              const analyzed = entry.status === "done" && entry.result;
+              const isCompareSlot = compareEntryIds.includes(entry.entryId);
+              const compareBlockedByCap = compareEntryIds.length >= 2 && !isCompareSlot;
+              const compareCheckboxDisabled = !analyzed || compareBlockedByCap;
+              const compareHelper =
+                analyzed
+                  ? compareBlockedByCap && !isCompareSlot
+                    ? "You've already picked two quotes. Uncheck one to swap this vendor in."
+                    : "Pick up to two analyzed quotes on this screen, then tap Compare below."
+                  : "Run Analyze Quote first — then you can choose this card for comparison.";
 
-                  {/* Text paste — optional if file is provided */}
-                  <div className="space-y-1.5">
-                    <Label className="text-sm">
-                      {singleFile ? "Additional Context" : "Quote Text"}
-                      {singleFile && <span className="text-muted-foreground font-normal ml-1">(optional)</span>}
-                    </Label>
-                    <Textarea
-                      placeholder={
-                        singleFile
-                          ? "Optional: paste extra notes, fine print, or context to supplement the file..."
-                          : "Paste the vendor's quote, pricing proposal, or email here. Include all line items, package descriptions, and any fine print..."
-                      }
-                      value={singleQuoteText}
-                      onChange={(e) => setSingleQuoteText(e.target.value)}
-                      className="min-h-[140px] text-sm resize-none"
-                      disabled={analyzing}
-                    />
-                  </div>
-
-                  {analyzeError && (
-                    <div className="flex items-start gap-2 text-sm text-destructive bg-destructive/10 rounded-lg px-3 py-2 border border-destructive/20">
-                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                      {analyzeError}
-                    </div>
-                  )}
-
-                  <Button
-                    size="lg"
-                    className="w-full rounded-full shadow-md"
-                    disabled={analyzing || !singleVendorName.trim() || (!singleFile && !singleQuoteText.trim())}
-                    onClick={async () => {
-                      setAnalyzing(true);
-                      setAnalyzeError(null);
-                      try {
-                        const result = await analyzeQuoteWithAI(singleQuoteText, singleVendorName, singleCategory, singleFile);
-                        setSingleResult(result);
-                      } catch (err) {
-                        setAnalyzeError(err instanceof Error ? err.message : "Analysis failed. Please try again.");
-                      } finally {
-                        setAnalyzing(false);
-                      }
-                    }}
-                  >
-                    Analyze Quote
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : (
-              <SingleQuoteResult
-                quote={singleResult}
-                onReset={() => { setSingleResult(null); setSingleQuoteText(""); setSingleVendorName(""); setSingleFile(null); }}
-                onSave={() => saveToLibrary(singleResult)}
-                onDraftEmail={() => openDraftEmail(singleResult)}
-                isSaved={!!savedQuotes.find((q) => q.id === singleResult.id)}
-              />
-            )}
-          </TabsContent>
-
-          {/* ── Compare Quotes Tab ── */}
-          <TabsContent value="compare" className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {compareSlots.map((slot, idx) => (
-                <CompareUploadSlot
-                  key={idx}
-                  slot={slot}
-                  label={`Quote ${String.fromCharCode(65 + idx)}`}
-                  optional={idx === 2}
-                  onChange={(updates) => updateCompareSlot(idx, updates)}
+              return (
+                <QuoteEntryCard
+                  key={entry.entryId}
+                  entry={entry}
+                  index={idx}
+                  // Library entries can't be removed from this page (manage in /quotes); only local entries when there's more than one local.
+                  canRemove={!isLibrary && quoteEntries.length > 1}
+                  // Library entries are always already saved.
+                  isSaved={isLibrary || (!!entry.result && !!savedEntryIds[entry.entryId])}
+                  saving={savingEntryId === entry.entryId}
+                  compareIncluded={isCompareSlot}
+                  compareCheckboxDisabled={compareCheckboxDisabled}
+                  compareHelperSentence={compareHelper}
+                  compareReady={compareEntryIds.length === 2 && !!resolvedCompareQuotes}
+                  compareHelperOverall={(() => {
+                    const analyzedCount =
+                      libraryEntries.length
+                      + quoteEntries.filter((e) => e.status === "done" && e.result).length;
+                    const ready = compareEntryIds.length === 2 && !!resolvedCompareQuotes;
+                    if (analyzedCount === 0) return "Analyze a quote first.";
+                    if (analyzedCount === 1) return "Analyze another quote to compare.";
+                    if (compareEntryIds.length < 2) return "Check 2 analyzed quotes to compare.";
+                    if (ready) return `Ready: ${resolvedCompareQuotes!.qa.vendorName} ↔ ${resolvedCompareQuotes!.qb.vendorName}.`;
+                    return "One selected quote lost its analysis — re-run analyze.";
+                  })()}
+                  compareLoading={compareLoading}
+                  onCompare={runComparison}
+                  // Library entries are read-only on this page.
+                  onChange={isLibrary ? () => {} : (updates) => updateEntry(entry.entryId, updates)}
+                  onRemove={isLibrary ? () => {} : () => removeQuoteEntry(entry.entryId)}
+                  onAnalyze={isLibrary ? () => {} : () => handleAnalyzeEntry(entry)}
+                  onClearAnalysis={isLibrary ? () => {} : () => clearEntryAnalysis(entry.entryId)}
+                  onSave={isLibrary ? () => {} : () => saveQuoteToLibrary(entry)}
+                  onCompareIncludedChange={(checked) => handleCompareCheckbox(entry.entryId, checked)}
                 />
-              ))}
-            </div>
+              );
+            })}
 
-            {readyCount >= 2 && doneSlots.length === 0 && (
-              <div className="flex justify-center">
-                <Button
-                  size="lg"
-                  className="rounded-full px-10 shadow-lg gap-2"
-                  onClick={handleAnalyzeAll}
-                  disabled={compareAnalyzing}
-                >
-                  {compareAnalyzing ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                      Analyzing all quotes...
-                    </>
-                  ) : (
-                    "Analyze All Quotes"
-                  )}
-                </Button>
-              </div>
-            )}
-
-            {doneSlots.length >= 2 && (
-              <CompareResults
-                slots={doneSlots}
-                bestSlot={bestSlot}
-                selectedQuoteId={selectedQuoteId}
-                onSelect={setSelectedQuoteId}
-                onSave={saveToLibrary}
-                onDraftEmail={openDraftEmail}
-                savedQuoteIds={savedQuotes.map((q) => q.id)}
-              />
-            )}
-          </TabsContent>
-
-          {/* ── Email Templates Tab ── */}
-          <TabsContent value="templates" className="space-y-6">
-            <div className="border-b border-border pb-4">
-              <h2 className="text-xl font-serif font-bold text-primary">Vendor Outreach Templates</h2>
-              <p className="text-sm text-muted-foreground mt-1">
-                6 professionally written email templates for every stage of vendor communication.
-              </p>
-            </div>
-            <OutreachTemplatesPanel />
-          </TabsContent>
-        </Tabs>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full rounded-full gap-2"
+              onClick={() => setQuoteEntries((prev) => [...prev, newQuoteEntry()])}
+            >
+              <Plus className="w-4 h-4" />
+              Add another quote
+            </Button>
+        </div>
       </div>
-
-      {/* Draft Email Dialog */}
-      <DraftEmailDialog
-        open={emailDialogOpen}
-        onClose={() => setEmailDialogOpen(false)}
-        quote={emailQuote}
-      />
     </Shell>
   );
 }

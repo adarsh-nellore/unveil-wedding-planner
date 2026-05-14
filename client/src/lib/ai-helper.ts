@@ -14,34 +14,49 @@ export interface AIChatContext {
 
 const BUDGET_INSIGHTS = [
   {
-    category: "Venue & Catering",
-    insight: "Your catering is trending 8% over budget. Consider reducing guest count by 15-20 or opting for a buffet style instead of plated service to save $3-5k.",
+    category: "Venue",
+    insight: "Your venue spend is trending high. Ask about off-peak dates or trimming rental hours before cutting guest count.",
     priority: "high",
   },
   {
-    category: "Photography & Video",
-    insight: "You're under budget here! You could allocate extra funds to a drone shot package or same-day edited highlight reel for about $800 more.",
+    category: "Catering",
+    insight: "Catering is often the largest variable. Buffet or family-style service can reduce per-head cost versus plated dinners.",
+    priority: "high",
+  },
+  {
+    category: "Photography",
+    insight: "You're under budget here! You could allocate extra toward a second shooter or a premium album.",
     priority: "low",
   },
   {
-    category: "Florals & Decor",
-    insight: "No quotes uploaded yet. Pro tip: get 3-5 quotes from different florists and negotiate on the price after showing them competitors' proposals.",
+    category: "Videography",
+    insight: "Confirm delivery timeline and raw-footage rights in writing before you lock the contract.",
     priority: "medium",
   },
   {
-    category: "Attire & Beauty",
-    insight: "You're slightly over. Consider negotiating alteration costs with your dress designer or looking into group discounts for bridesmaids' hair & makeup.",
+    category: "Florals & Decor",
+    insight: "No quotes uploaded yet. Get 3–5 quotes and negotiate after sharing competitors' line items.",
     priority: "medium",
+  },
+  {
+    category: "Attire",
+    insight: "Alterations add up — confirm whether they're included or billed separately before you commit.",
+    priority: "medium",
+  },
+  {
+    category: "Hair & Makeup",
+    insight: "Book trials early; popular artists fill Saturday dates months ahead.",
+    priority: "low",
   },
   {
     category: "Entertainment",
-    insight: "You're exactly on target! This is well planned. Make sure your DJ contract includes a rain date clause and backup power options.",
+    insight: "You're on target. Make sure the contract names the performer and spells out overtime rates.",
     priority: "low",
   },
 ];
 
 const BUDGET_ANALYSIS_PROMPTS = [
-  "💡 Budget optimization tip: For a $65k budget, aim for 40-50% on venue & catering, 15% on florals & decor, 10% on photography, 8% on entertainment, and keep 5% as contingency.",
+  "💡 Budget optimization tip: For a $65k budget, many couples allocate the largest share to venue and catering combined, then florals, photo/video, entertainment, and ~5% contingency.",
   "🎯 Smart trade-off: Reducing your guest list by 25 people typically saves $2.5-3.5k in catering costs alone.",
   "📊 Hidden costs to watch: Overtime charges for vendors usually run $50-150/hour. Your timeline ends at 11pm — factor in 30-45 min of overtime.",
   "💰 Negotiation leverage: Get competing quotes from at least 3 vendors in each category. Use this to negotiate down by 10-20%.",
@@ -99,7 +114,7 @@ export function generateAIResponse(context: AIChatContext): string {
   }
 
   if (page === "builder") {
-    return `🏗️ Smart budgeting tip: Start with your largest expense (usually venue & catering at 40-50% of total), then allocate the rest. This helps ensure nothing gets cut short later.`;
+    return `🏗️ Smart budgeting tip: Start with your largest line items (usually venue and catering), then allocate across the rest of your enabled categories so nothing important is under-funded.`;
   }
 
   if (page === "quote-normalizer") {

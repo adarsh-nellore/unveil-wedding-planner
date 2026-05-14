@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import {
-  Sparkles, LayoutDashboard, Calculator, FileText,
+  Sparkles, LayoutDashboard, FileText,
   ClipboardList, Building2, NotebookPen, ArrowRight, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,15 +28,6 @@ const STEPS = [
     color: "text-primary",
     bg: "bg-primary/10",
     href: "/dashboard",
-  },
-  {
-    icon: Calculator,
-    title: "Budget Builder",
-    description:
-      "Answer a few questions about your location, guest count, and style. We generate a realistic, market-adjusted budget instantly.",
-    color: "text-blue-600",
-    bg: "bg-blue-50",
-    href: "/builder",
   },
   {
     icon: FileText,
@@ -77,7 +69,7 @@ const STEPS = [
 
 export function OnboardingTour() {
   const { user, isDemoMode } = useAuth();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const [step, setStep] = useState(0);
   const [visible, setVisible] = useState(() => {
     // Only show for authenticated non-demo users who haven't seen it
@@ -85,22 +77,28 @@ export function OnboardingTour() {
     return localStorage.getItem(TOUR_KEY) !== "true";
   });
 
-  // Don't show for demo users or unauthenticated
-  if (!visible || !user || isDemoMode) return null;
+  // Tour fires only AFTER first-budget generation. Reuses the dashboard's query cache.
+  const { data: categoriesData } = useQuery<unknown[]>({
+    queryKey: ["/api/budget/categories"],
+    enabled: !!user && !isDemoMode && visible,
+  });
+  const hasOnboarded = Array.isArray(categoriesData) && categoriesData.length > 0;
+  const onBuilder = location.startsWith("/builder");
+
+  if (!visible || !user || isDemoMode || onBuilder || !hasOnboarded) return null;
 
   const current = STEPS[step];
   const Icon = current.icon;
   const isLast = step === STEPS.length - 1;
 
-  const dismiss = (redirectToBuilder = false) => {
+  const dismiss = () => {
     localStorage.setItem(TOUR_KEY, "true");
     setVisible(false);
-    if (redirectToBuilder) setLocation("/builder");
   };
 
   const handleNext = () => {
     if (isLast) {
-      dismiss(true);
+      dismiss();
     } else {
       setStep((s) => s + 1);
     }
@@ -195,7 +193,7 @@ export function OnboardingTour() {
               </button>
             )}
             <button
-              onClick={dismiss}
+              onClick={() => dismiss()}
               className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
             >
               <X className="w-3 h-3" /> Skip tour

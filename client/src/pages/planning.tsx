@@ -1,763 +1,616 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
-import { Link } from "wouter";
 import { Shell } from "@/components/layout/Shell";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  CheckCircle2, Circle, Plus, Trash2, CalendarDays, ClipboardList,
-  Building2, Users, Clock, ArrowRight, ChevronDown, ChevronUp,
-} from "lucide-react";
+import { ClipboardList, Plus, Trash2, GripVertical, Pencil, CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SaveToDriveButton } from "@/components/GoogleConnect";
+import {
+  DndContext,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  closestCenter,
+  useDroppable,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  formatBucket,
+  monthBuckets,
+  coerceLegacyTimeframe,
+  isLegacyTimeframe,
+  UNSCHEDULED_BUCKET,
+} from "@/lib/timeline-buckets";
+import { buildPersonalizedSeed, parseWeddingDate } from "@shared/timeline-templates";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+type Status = "not_started" | "in_progress" | "done";
 
 interface Milestone {
   id: string;
   label: string;
   timeframe: string;
+  status: Status;
   done: boolean;
-  targetDate?: string;
+  sortOrder?: number;
 }
 
-interface Task {
-  id: string;
-  name: string;
-  category: string;
-  dueDate: string;
-  assignee: "self" | "partner" | "planner";
-  status: "not_started" | "in_progress" | "done";
-}
-
-interface Payment {
-  id: string;
-  date: string;
-  label: string;
-  amount: string;
-  paid: boolean;
-}
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const TIMEFRAMES = ["12+ months", "6-12 months", "3-6 months", "1-3 months", "Week of"];
-
-const TIMEFRAME_LABELS: Record<string, string> = {
-  "12+ months": "12+ Months Out",
-  "6-12 months": "6–12 Months Out",
-  "3-6 months": "3–6 Months Out",
-  "1-3 months": "1–3 Months Out",
-  "Week of": "Week of Wedding",
+const STATUS_LABEL: Record<Status, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  done: "Done",
+};
+const STATUS_CLASS: Record<Status, string> = {
+  not_started: "bg-muted text-muted-foreground border-border",
+  in_progress: "bg-amber-100 text-amber-900 border-amber-300",
+  done: "bg-green-100 text-green-900 border-green-300",
+};
+const STATUS_CYCLE: Record<Status, Status> = {
+  not_started: "in_progress",
+  in_progress: "done",
+  done: "not_started",
 };
 
-const INIT_MILESTONES: Milestone[] = [
-  { id: "m1", label: "Book your venue", timeframe: "12+ months", done: false },
-  { id: "m2", label: "Set your total budget", timeframe: "12+ months", done: true },
-  { id: "m3", label: "Choose your wedding date", timeframe: "12+ months", done: true },
-  { id: "m4", label: "Start your guest list", timeframe: "12+ months", done: false },
-  { id: "m5", label: "Get engagement photos taken", timeframe: "12+ months", done: false },
-  { id: "m6", label: "Book photographer & videographer", timeframe: "6-12 months", done: false },
-  { id: "m7", label: "Book caterer", timeframe: "6-12 months", done: false },
-  { id: "m8", label: "Send save-the-dates", timeframe: "6-12 months", done: true },
-  { id: "m9", label: "Shop for wedding attire", timeframe: "6-12 months", done: false },
-  { id: "m10", label: "Book hair & makeup team", timeframe: "6-12 months", done: false },
-  { id: "m11", label: "Book entertainment (band or DJ)", timeframe: "3-6 months", done: false },
-  { id: "m12", label: "Book florist & decor", timeframe: "3-6 months", done: false },
-  { id: "m13", label: "Finalize guest list & send invitations", timeframe: "3-6 months", done: false },
-  { id: "m14", label: "Schedule cake tastings", timeframe: "3-6 months", done: false },
-  { id: "m15", label: "Final dress fitting", timeframe: "1-3 months", done: false },
-  { id: "m16", label: "Confirm all vendor details", timeframe: "1-3 months", done: false },
-  { id: "m17", label: "Create ceremony day-of timeline", timeframe: "1-3 months", done: false },
-  { id: "m18", label: "Submit final headcount to caterer", timeframe: "Week of", done: false },
-  { id: "m19", label: "Pick up wedding rings", timeframe: "Week of", done: false },
-  { id: "m20", label: "Deliver vendor final payments", timeframe: "Week of", done: false },
-];
+const MIGRATION_FLAG = "wedagent_timeline_migrated_v1";
 
-const TASK_CATEGORIES = [
-  "General", "Venue", "Catering", "Photography", "Videography",
-  "Florals & Decor", "Attire", "Entertainment", "Guests", "Logistics",
-];
+function normalizeStatus(raw: unknown, fallbackDone?: boolean): Status {
+  if (raw === "not_started" || raw === "in_progress" || raw === "done") return raw;
+  return fallbackDone ? "done" : "not_started";
+}
 
-const INIT_PAYMENTS: Payment[] = [
-  { id: "p1", date: "Mar 15", label: "DJ Final Balance", amount: "$3,000", paid: false },
-  { id: "p2", date: "Apr 02", label: "Catering 50% Milestone", amount: "$6,250", paid: false },
-  { id: "p3", date: "May 20", label: "Florist Retainer", amount: "$1,500", paid: false },
-  { id: "p4", date: "Jun 01", label: "Venue Final Payment", amount: "$12,000", paid: false },
-];
-
-// ─── Helper to compute days until wedding ─────────────────────────────────────
-
-const WEDDING_DATE = new Date("2027-06-14");
-const daysUntil = Math.ceil((WEDDING_DATE.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-
-// ─── Main Component ───────────────────────────────────────────────────────────
+function readDemoWeddingDate(): string | null {
+  try { return localStorage.getItem("wedagent_wedding_date"); } catch { return null; }
+}
 
 export default function Planning() {
   const { user, isDemoMode } = useAuth();
   const useApi = !!user && !isDemoMode;
   const { toast } = useToast();
 
-  const demoGuard = () => {
-    if (isDemoMode) {
-      toast({ title: "Sign up to make changes", description: "Create a free account to save your planning data." });
-      return true;
-    }
-    return false;
-  };
-  const seededRef = useRef(false);
+  const today = useMemo(() => new Date(), []);
 
-  // ── Milestones ───────────────────────────────────────────────────────────
+  // Defer first paint by one tick so we don't flash a single bucket during the
+  // brief window where `user` is still resolving.
+  const [hasResolvedUser, setHasResolvedUser] = useState(false);
+  useEffect(() => { setHasResolvedUser(true); }, [user, isDemoMode]);
+
+  // Force a fresh /api/user fetch on planning mount so we don't decide
+  // weddingDate is missing based on a stale cached user from a prior page.
+  useEffect(() => {
+    queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+  }, []);
+
+  // ── Milestones source ────────────────────────────────────────────────────
   const { data: apiMilestones = [] } = useQuery<Milestone[]>({
     queryKey: ["/api/milestones"],
     enabled: useApi,
+    select: (rows) =>
+      (rows as unknown as Array<Record<string, unknown>>).map((r) => ({
+        id: r.id as string,
+        label: r.label as string,
+        timeframe: r.timeframe as string,
+        sortOrder: r.sortOrder as number | undefined,
+        done: r.done as boolean,
+        status: normalizeStatus(r.status, r.done as boolean),
+      })),
   });
-  const [localMilestones, setLocalMilestones] = useState<Milestone[]>(INIT_MILESTONES);
+
+  const [localMilestones, setLocalMilestones] = useState<Milestone[]>([]);
   const milestones: Milestone[] = useApi ? apiMilestones : localMilestones;
 
-  const createMilestoneMutation = useMutation({
-    mutationFn: (data: object | object[]) =>
-      apiRequest("POST", "/api/milestones", data).then((r) => r.json()),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/milestones"] }),
-  });
-  const updateMilestoneMutation = useMutation({
-    mutationFn: ({ id, ...data }: { id: string; [k: string]: unknown }) =>
+  // Resolve the wedding date from any source that has it:
+  //   1. The user record (source of truth)
+  //   2. Builder's localStorage write (covers demo + signed-in pre-API-flush)
+  //   3. Derived from existing milestones — the latest YYYY-MM IS the wedding
+  //      month, since the seed stamps tasks with monthsBeforeWedding=0 at the
+  //      wedding month. This defends against a stale user cache when seed has
+  //      already run on the server.
+  const weddingDate = useMemo(() => {
+    const fromUser = parseWeddingDate(user?.weddingDate ?? null);
+    if (fromUser) return fromUser;
+    const fromLocal = parseWeddingDate(readDemoWeddingDate());
+    if (fromLocal) return fromLocal;
+    const yyyymms = apiMilestones
+      .map((m) => m.timeframe)
+      .filter((t) => /^\d{4}-\d{2}$/.test(t))
+      .sort();
+    const last = yyyymms[yyyymms.length - 1];
+    if (last) {
+      const [y, mm] = last.split("-").map(Number);
+      return new Date(y, (mm ?? 1) - 1, 1);
+    }
+    return null;
+  }, [user?.weddingDate, apiMilestones]);
+
+  const buckets = useMemo(
+    () => (weddingDate ? monthBuckets(today, weddingDate) : []),
+    [today, weddingDate],
+  );
+
+  // Seed personalized via server when signed-in user has no milestones yet.
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (useApi && !seededRef.current && apiMilestones.length === 0) {
+      seededRef.current = true;
+      apiRequest("POST", "/api/milestones/seed-personalized", {})
+        .then(() => queryClient.invalidateQueries({ queryKey: ["/api/milestones"] }))
+        .catch(() => { seededRef.current = false; });
+    }
+  }, [useApi, apiMilestones.length]);
+
+  // Demo mode: seed locally using the same builder the server uses, so demo
+  // and signed-in seeds stay in lockstep.
+  useEffect(() => {
+    if (useApi) return;
+    if (localMilestones.length > 0 || !weddingDate) return;
+    // Pass the user's localStorage wedding date through so the builder
+    // anchors offsets to the right month — flagging "done" for wedding date
+    // (the user has chosen it).
+    const seeded = buildPersonalizedSeed({
+      weddingDateRaw: weddingDate.toISOString(),
+      budgetCategories: [],
+      vendors: [],
+      quotes: [],
+      hasBudget: false,
+      today,
+    });
+    setLocalMilestones(
+      seeded.map((s, i) => ({
+        id: `d${i + 1}`,
+        label: s.label,
+        timeframe: s.timeframe,
+        status: s.status,
+        done: s.done,
+        sortOrder: s.sortOrder,
+      })),
+    );
+  }, [useApi, weddingDate, today, localMilestones.length]);
+
+  // ── Mutations ────────────────────────────────────────────────────────────
+  const updateMutation = useMutation({
+    mutationFn: ({ id, ...data }: { id: string } & Partial<Milestone>) =>
       apiRequest("PATCH", `/api/milestones/${id}`, data).then((r) => r.json()),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/milestones"] }),
   });
-  const deleteMilestoneMutation = useMutation({
+  const createMutation = useMutation({
+    mutationFn: (data: Partial<Milestone>) =>
+      apiRequest("POST", "/api/milestones", data).then((r) => r.json()),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/milestones"] }),
+  });
+  const deleteMutation = useMutation({
     mutationFn: (id: string) => apiRequest("DELETE", `/api/milestones/${id}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/milestones"] }),
   });
 
-  // Seed milestones on first load if empty
+  // ── Legacy timeframe migration (run once per browser) ────────────────────
   useEffect(() => {
-    if (useApi && !seededRef.current && apiMilestones.length === 0) {
-      seededRef.current = true;
-      const seedData = INIT_MILESTONES.map((m, i) => ({
-        label: m.label,
-        timeframe: m.timeframe,
-        done: m.done,
-        sortOrder: i,
-      }));
-      createMilestoneMutation.mutate(seedData);
+    if (!useApi || !weddingDate) return;
+    try {
+      if (localStorage.getItem(MIGRATION_FLAG) === "1") return;
+    } catch { return; }
+    const legacy = apiMilestones.filter((m) => isLegacyTimeframe(m.timeframe));
+    if (legacy.length === 0) {
+      try { localStorage.setItem(MIGRATION_FLAG, "1"); } catch { /* ignore */ }
+      return;
     }
-  }, [useApi, apiMilestones.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Planning Tasks ───────────────────────────────────────────────────────
-  const { data: apiTasks = [] } = useQuery<Task[]>({
-    queryKey: ["/api/planning-tasks"],
-    enabled: useApi,
-  });
-  const [localTasks, setLocalTasks] = useState<Task[]>([]);
-  const tasks: Task[] = useApi ? apiTasks : localTasks;
-
-  const createTaskMutation = useMutation({
-    mutationFn: (data: object) =>
-      apiRequest("POST", "/api/planning-tasks", data).then((r) => r.json()),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/planning-tasks"] }),
-  });
-  const updateTaskMutation = useMutation({
-    mutationFn: ({ id, ...data }: { id: string; [k: string]: unknown }) =>
-      apiRequest("PUT", `/api/planning-tasks/${id}`, data).then((r) => r.json()),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/planning-tasks"] }),
-  });
-  const deleteTaskMutation = useMutation({
-    mutationFn: (id: string) => apiRequest("DELETE", `/api/planning-tasks/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/planning-tasks"] }),
-  });
-
-  // ── Payments ─────────────────────────────────────────────────────────────
-  const { data: apiPayments = [] } = useQuery<Payment[]>({
-    queryKey: ["/api/payments"],
-    enabled: useApi,
-  });
-  const [localPayments, setLocalPayments] = useState<Payment[]>(INIT_PAYMENTS);
-  const payments: Payment[] = useApi ? apiPayments : localPayments;
-
-  const createPaymentMutation = useMutation({
-    mutationFn: (data: object | object[]) =>
-      apiRequest("POST", "/api/payments", data).then((r) => r.json()),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/payments"] }),
-  });
-  const updatePaymentMutation = useMutation({
-    mutationFn: ({ id, ...data }: { id: string; [k: string]: unknown }) =>
-      apiRequest("PUT", `/api/payments/${id}`, data).then((r) => r.json()),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/payments"] }),
-  });
-
-  const seededPaymentsRef = useRef(false);
-  useEffect(() => {
-    if (useApi && !seededPaymentsRef.current && apiPayments.length === 0) {
-      seededPaymentsRef.current = true;
-      const seedData = INIT_PAYMENTS.map((p, i) => ({
-        date: p.date,
-        label: p.label,
-        amount: p.amount,
-        paid: p.paid,
-        sortOrder: i,
-      }));
-      createPaymentMutation.mutate(seedData as unknown as object);
-    }
-  }, [useApi, apiPayments.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // New task form
-  const [newTaskName, setNewTaskName] = useState("");
-  const [newTaskCategory, setNewTaskCategory] = useState("General");
-  const [newTaskDue, setNewTaskDue] = useState("");
-  const [newTaskAssignee, setNewTaskAssignee] = useState<Task["assignee"]>("self");
-
-  // Collapsible phases
-  const [collapsedPhases, setCollapsedPhases] = useState<Set<string>>(new Set());
-
-  // Auto-collapse phase when all milestones in it are done
-  useEffect(() => {
-    setCollapsedPhases((prev) => {
-      const next = new Set(prev);
-      TIMEFRAMES.forEach((tf) => {
-        const items = milestones.filter((m) => m.timeframe === tf);
-        if (items.length > 0 && items.every((m) => m.done) && !prev.has(tf)) {
-          next.add(tf);
-        }
-      });
-      if (next.size === prev.size) return prev;
-      return next;
+    Promise.all(
+      legacy.map((m) => {
+        const next = coerceLegacyTimeframe(m.timeframe, weddingDate, today);
+        if (!next) return Promise.resolve();
+        return updateMutation.mutateAsync({ id: m.id, timeframe: next });
+      }),
+    ).then(() => {
+      try { localStorage.setItem(MIGRATION_FLAG, "1"); } catch { /* ignore */ }
     });
-  }, [milestones]);
+  }, [useApi, apiMilestones, weddingDate, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const togglePhaseCollapse = (tf: string) => {
-    setCollapsedPhases((prev) => {
-      const next = new Set(prev);
-      if (next.has(tf)) next.delete(tf);
-      else next.add(tf);
-      return next;
-    });
-  };
-
-  // Inline milestone date editing
-  const [editingMilestoneDate, setEditingMilestoneDate] = useState<string | null>(null);
-
-  const updateMilestoneDate = async (id: string, date: string) => {
-    if (demoGuard()) return;
-    if (useApi) {
-      await updateMilestoneMutation.mutateAsync({ id, targetDate: date });
-    } else {
-      setLocalMilestones((prev) => prev.map((m) => (m.id === id ? { ...m, targetDate: date } : m)));
+  // ── Group milestones by bucket (chronological, then by sortOrder) ────────
+  const grouped = useMemo(() => {
+    const map = new Map<string, Milestone[]>();
+    for (const b of buckets) map.set(b, []);
+    map.set(UNSCHEDULED_BUCKET, []);
+    for (const m of milestones) {
+      const key = map.has(m.timeframe) ? m.timeframe : UNSCHEDULED_BUCKET;
+      map.get(key)!.push(m);
     }
-    setEditingMilestoneDate(null);
-  };
+    for (const arr of Array.from(map.values())) {
+      arr.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    }
+    return map;
+  }, [milestones, buckets]);
 
-  // Per-phase quick-add
-  const [addingToPhase, setAddingToPhase] = useState<string | null>(null);
+  const totalCount = milestones.length;
+  const doneCount = milestones.filter((m) => m.status === "done").length;
+
+  // ── Quick add ────────────────────────────────────────────────────────────
   const [quickAddText, setQuickAddText] = useState("");
+  const [isAdding, setIsAdding] = useState(false);
 
-  const addMilestoneToPhase = async (tf: string) => {
-    if (!quickAddText.trim()) return;
-    if (demoGuard()) return;
-    const newMs = { label: quickAddText.trim(), timeframe: tf, done: false, sortOrder: milestones.length };
-    if (useApi) {
-      await createMilestoneMutation.mutateAsync(newMs);
-    } else {
-      setLocalMilestones((prev) => [...prev, { ...newMs, id: Date.now().toString() }]);
+  const demoGuard = () => {
+    if (isDemoMode) {
+      toast({ title: "Sign up to save changes", description: "Create a free account to keep your tasks." });
+      return true;
     }
-    setQuickAddText("");
-    setAddingToPhase(null);
+    return false;
   };
 
-  // New payment form
-  const [newPayDate, setNewPayDate] = useState("");
-  const [newPayLabel, setNewPayLabel] = useState("");
-  const [newPayAmount, setNewPayAmount] = useState("");
-  const [showAddPayment, setShowAddPayment] = useState(false);
-
-  const toggleMilestone = async (id: string) => {
-    if (demoGuard()) return;
-    const ms = milestones.find((m) => m.id === id);
-    if (!ms) return;
-    if (useApi) {
-      await updateMilestoneMutation.mutateAsync({ id, done: !ms.done });
-    } else {
-      setLocalMilestones((prev) => prev.map((m) => (m.id === id ? { ...m, done: !m.done } : m)));
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = quickAddText.trim();
+    if (!name || isAdding) return;
+    setIsAdding(true);
+    try {
+      let timeframe = buckets[Math.floor(buckets.length / 2)] ?? UNSCHEDULED_BUCKET;
+      let status: Status = "not_started";
+      if (useApi) {
+        try {
+          const res = await apiRequest("POST", "/api/ai/suggest-task-bucket", {
+            name,
+            weddingDate: user?.weddingDate ?? undefined,
+            today: today.toISOString(),
+          });
+          const out = (await res.json()) as { timeframe?: string; status?: Status };
+          if (out?.timeframe) timeframe = out.timeframe;
+          if (out?.status) status = out.status;
+        } catch { /* fall through with defaults */ }
+      }
+      const nextSort = (grouped.get(timeframe)?.length ?? 0);
+      if (useApi) {
+        await createMutation.mutateAsync({
+          label: name,
+          timeframe,
+          status,
+          done: status === "done",
+          sortOrder: nextSort,
+        });
+      } else {
+        // Demo mode: append to local state so the user can still try it out.
+        setLocalMilestones((prev) => [
+          ...prev,
+          {
+            id: `local-${Date.now()}`,
+            label: name,
+            timeframe,
+            status,
+            done: status === "done",
+            sortOrder: nextSort,
+          },
+        ]);
+      }
+      setQuickAddText("");
+    } finally {
+      setIsAdding(false);
     }
   };
 
-  const deleteMilestone = async (id: string) => {
-    if (demoGuard()) return;
+  // ── Mutations adapted for demo mode ──────────────────────────────────────
+  const patchMilestone = (id: string, patch: Partial<Milestone>) => {
     if (useApi) {
-      await deleteMilestoneMutation.mutateAsync(id);
+      if (demoGuard()) return;
+      void updateMutation.mutateAsync({ id, ...patch });
+    } else {
+      setLocalMilestones((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+    }
+  };
+  const removeMilestone = (id: string) => {
+    if (useApi) {
+      if (demoGuard()) return;
+      void deleteMutation.mutateAsync(id);
     } else {
       setLocalMilestones((prev) => prev.filter((m) => m.id !== id));
     }
   };
 
-  const addTask = async () => {
-    if (!newTaskName.trim()) return;
-    if (demoGuard()) return;
-    const newTask = {
-      name: newTaskName.trim(),
-      category: newTaskCategory,
-      dueDate: newTaskDue,
-      assignee: newTaskAssignee,
-      status: "not_started" as Task["status"],
-    };
-    if (useApi) {
-      await createTaskMutation.mutateAsync(newTask);
-    } else {
-      setLocalTasks((prev) => [...prev, { ...newTask, id: Date.now().toString() }]);
-    }
-    setNewTaskName("");
-    setNewTaskDue("");
-  };
+  // ── DnD ──────────────────────────────────────────────────────────────────
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
-  const deleteTask = async (id: string) => {
-    if (demoGuard()) return;
-    if (useApi) {
-      await deleteTaskMutation.mutateAsync(id);
-    } else {
-      setLocalTasks((prev) => prev.filter((t) => t.id !== id));
-    }
-  };
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
 
-  const updateTaskStatus = async (id: string, status: Task["status"]) => {
-    if (demoGuard()) return;
-    if (useApi) {
-      await updateTaskMutation.mutateAsync({ id, status });
-    } else {
-      setLocalTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status } : t)));
-    }
-  };
+    const activeId = String(active.id);
+    const overId = String(over.id);
+    const activeBucket =
+      (active.data.current?.bucket as string | undefined) ?? findBucketOf(activeId);
+    const overBucket =
+      (over.data.current?.bucket as string | undefined) ??
+      (buckets.includes(overId) || overId === UNSCHEDULED_BUCKET ? overId : findBucketOf(overId));
+    if (!activeBucket || !overBucket) return;
 
-  const togglePayment = async (id: string) => {
-    if (demoGuard()) return;
-    const p = payments.find((p) => p.id === id);
-    if (!p) return;
-    if (useApi) {
-      await updatePaymentMutation.mutateAsync({ id, paid: !p.paid });
+    if (activeBucket === overBucket) {
+      // Reorder within bucket.
+      const list = grouped.get(activeBucket) ?? [];
+      const fromIdx = list.findIndex((m) => m.id === activeId);
+      const toIdx = list.findIndex((m) => m.id === overId);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+      const reordered = [...list];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+      // Persist sortOrder for affected items.
+      reordered.forEach((m, i) => {
+        if ((m.sortOrder ?? 0) !== i) patchMilestone(m.id, { sortOrder: i });
+      });
     } else {
-      setLocalPayments((prev) => prev.map((p) => (p.id === id ? { ...p, paid: !p.paid } : p)));
+      // Move across buckets — append to end of target bucket.
+      const targetList = grouped.get(overBucket) ?? [];
+      patchMilestone(activeId, { timeframe: overBucket, sortOrder: targetList.length });
     }
   };
 
-  const addPayment = async () => {
-    if (!newPayLabel.trim() || !newPayDate.trim() || !newPayAmount.trim()) return;
-    if (demoGuard()) return;
-    const newP = {
-      date: newPayDate.trim(),
-      label: newPayLabel.trim(),
-      amount: newPayAmount.startsWith("$") ? newPayAmount.trim() : `$${newPayAmount.trim()}`,
-      paid: false,
-      sortOrder: payments.length,
-    };
-    if (useApi) {
-      await createPaymentMutation.mutateAsync(newP);
-    } else {
-      setLocalPayments((prev) => [...prev, { ...newP, id: Date.now().toString() }]);
+  function findBucketOf(id: string): string | undefined {
+    for (const [bucket, list] of Array.from(grouped.entries())) {
+      if (list.some((m) => m.id === id)) return bucket;
     }
-    setNewPayDate("");
-    setNewPayLabel("");
-    setNewPayAmount("");
-    setShowAddPayment(false);
-  };
+    return undefined;
+  }
 
-  const completedMilestones = milestones.filter((m) => m.done).length;
+  // ── Render ───────────────────────────────────────────────────────────────
+  const hasUnscheduled = (grouped.get(UNSCHEDULED_BUCKET)?.length ?? 0) > 0;
+  const orderedBucketKeys = hasUnscheduled
+    ? [UNSCHEDULED_BUCKET, ...buckets]
+    : buckets.length > 0
+      ? buckets
+      : [UNSCHEDULED_BUCKET];
+
+  if (!hasResolvedUser) {
+    return (
+      <Shell>
+        <div className="p-8 text-sm text-muted-foreground">Loading…</div>
+      </Shell>
+    );
+  }
 
   return (
     <Shell>
-      <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-10 animate-in fade-in duration-700">
-
-        {/* ── Header ── */}
+      <div className="p-4 md:p-8 max-w-3xl mx-auto space-y-8 animate-in fade-in duration-700">
+        {/* Header */}
         <section className="relative overflow-hidden rounded-3xl bg-blue-soft p-8 text-foreground shadow-2xl">
           <div className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-l from-accent/10 to-transparent pointer-events-none" />
           <div className="relative z-10 flex flex-col md:flex-row justify-between gap-8 items-start md:items-center">
             <div>
               <div className="flex items-center gap-2 mb-4 opacity-70">
                 <ClipboardList className="w-5 h-5" />
-                <span className="text-sm uppercase tracking-wider font-semibold">Milestones</span>
+                <span className="text-sm uppercase tracking-wider font-semibold">Tasks</span>
               </div>
-              <h1 className="text-4xl md:text-5xl font-bold font-serif">{user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}</h1>
-              <p className="text-lg opacity-70 mt-2">June 14, 2027</p>
+              <h1 className="text-4xl md:text-5xl font-bold font-serif">
+                {user?.yourName?.split(" ")[0] || "Partner 1"} & {user?.partnerName?.split(" ")[0] || "Partner 2"}
+              </h1>
             </div>
-            <div className="flex flex-col items-end gap-4">
-              <div className="grid grid-cols-3 gap-6">
-                <div className="text-center">
-                  <p className="text-4xl font-bold font-serif">{daysUntil}</p>
-                  <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Days Away</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-4xl font-bold font-serif">{completedMilestones}</p>
-                  <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Done</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-4xl font-bold font-serif">{milestones.length - completedMilestones}</p>
-                  <p className="text-xs opacity-60 uppercase tracking-wider mt-1">Remaining</p>
-                </div>
-              </div>
-              <SaveToDriveButton endpoint="/api/drive/export/milestones" fileName="Unveil Milestones" label="Save to Drive" />
-            </div>
+            <SaveToDriveButton endpoint="/api/drive/export/milestones" fileName="Unveil Milestones" label="Save to Drive" />
           </div>
         </section>
 
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-10">
-          {/* ── Left/Main Column ── */}
-          <div className="xl:col-span-2 space-y-10">
+        {/* Quick add */}
+        <form onSubmit={handleQuickAdd} className="flex gap-2">
+          <Input
+            value={quickAddText}
+            onChange={(e) => setQuickAddText(e.target.value)}
+            placeholder="What's the next thing? e.g. Book photographer"
+            className="flex-1 h-11"
+          />
+          <Button type="submit" disabled={!quickAddText.trim() || isAdding} className="rounded-full px-6">
+            <Plus className="w-4 h-4 mr-1" /> {isAdding ? "Adding…" : "Add"}
+          </Button>
+        </form>
 
-            {/* ── Section 1: Milestones ── */}
-            <section className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
-                  <CalendarDays className="w-6 h-6 text-accent" /> Milestones
-                </h2>
-                <Badge variant="secondary">
-                  {completedMilestones}/{milestones.length} complete
-                </Badge>
-              </div>
-
-              {TIMEFRAMES.map((tf) => {
-                const items = milestones.filter((m) => m.timeframe === tf);
-                if (items.length === 0) return null;
-                const doneCount = items.filter((m) => m.done).length;
-                const isCollapsed = collapsedPhases.has(tf);
-                return (
-                  <div key={tf} className="space-y-3">
-                    {/* Phase header with collapse toggle */}
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => togglePhaseCollapse(tf)}
-                        className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors shrink-0"
-                        title={isCollapsed ? "Expand phase" : "Collapse phase"}
-                      >
-                        {isCollapsed
-                          ? <ChevronDown className="w-4 h-4" />
-                          : <ChevronUp className="w-4 h-4" />
-                        }
-                        <h3 className="text-sm font-bold uppercase tracking-wider">
-                          {TIMEFRAME_LABELS[tf]}
-                        </h3>
-                      </button>
-                      <div className="flex-1 h-px bg-border" />
-                      <span className="text-xs text-muted-foreground">{doneCount}/{items.length}</span>
-                    </div>
-
-                    {!isCollapsed && (
-                      <>
-                        <div className="space-y-2">
-                          {items.map((milestone) => (
-                            <div
-                              key={milestone.id}
-                              className={cn(
-                                "group flex items-center gap-3 p-4 rounded-xl border transition-all cursor-pointer",
-                                milestone.done
-                                  ? "bg-green-50/50 border-green-200/60 opacity-70"
-                                  : "bg-card border-border hover:border-primary/30"
-                              )}
-                              onClick={() => toggleMilestone(milestone.id)}
-                            >
-                              <Checkbox
-                                checked={milestone.done}
-                                onCheckedChange={() => toggleMilestone(milestone.id)}
-                                className="shrink-0"
-                              />
-                              <span className={cn(
-                                "text-sm font-medium flex-1",
-                                milestone.done && "line-through text-muted-foreground"
-                              )}>
-                                {milestone.label}
-                              </span>
-
-                              {/* Inline date chip */}
-                              {editingMilestoneDate === milestone.id ? (
-                                <input
-                                  type="date"
-                                  className="text-xs border border-input rounded px-1.5 py-0.5 bg-background shrink-0"
-                                  defaultValue={milestone.targetDate || ""}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onBlur={(e) => updateMilestoneDate(milestone.id, e.target.value)}
-                                  onKeyDown={(e) => {
-                                    e.stopPropagation();
-                                    if (e.key === "Enter") updateMilestoneDate(milestone.id, (e.target as HTMLInputElement).value);
-                                    if (e.key === "Escape") setEditingMilestoneDate(null);
-                                  }}
-                                  autoFocus
-                                />
-                              ) : (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); setEditingMilestoneDate(milestone.id); }}
-                                  className={cn(
-                                    "text-xs px-2 py-0.5 rounded-full border transition-colors shrink-0",
-                                    milestone.targetDate
-                                      ? "border-primary/30 text-primary bg-primary/5 hover:bg-primary/10"
-                                      : "border-dashed border-border text-muted-foreground/50 hover:border-primary/30 hover:text-muted-foreground"
-                                  )}
-                                >
-                                  {milestone.targetDate
-                                    ? new Date(milestone.targetDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })
-                                    : "+ date"
-                                  }
-                                </button>
-                              )}
-
-                              {milestone.done && (
-                                <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
-                              )}
-                              <button
-                                onClick={(e) => { e.stopPropagation(); deleteMilestone(milestone.id); }}
-                                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded shrink-0"
-                                title="Delete milestone"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-
-                        {/* Per-phase quick-add */}
-                        {addingToPhase === tf ? (
-                          <div className="flex items-center gap-2 pl-1" onClick={(e) => e.stopPropagation()}>
-                            <input
-                              type="text"
-                              className="flex-1 h-8 text-sm border border-input rounded-md px-3 bg-background"
-                              placeholder="New milestone..."
-                              value={quickAddText}
-                              onChange={(e) => setQuickAddText(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") addMilestoneToPhase(tf);
-                                if (e.key === "Escape") { setAddingToPhase(null); setQuickAddText(""); }
-                              }}
-                              autoFocus
-                            />
-                            <button
-                              onClick={() => addMilestoneToPhase(tf)}
-                              className="h-8 px-3 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
-                            >
-                              ✓
-                            </button>
-                            <button
-                              onClick={() => { setAddingToPhase(null); setQuickAddText(""); }}
-                              className="h-8 px-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => setAddingToPhase(tf)}
-                            className="text-xs text-muted-foreground hover:text-accent transition-colors flex items-center gap-1 pl-1"
-                          >
-                            <Plus className="w-3 h-3" /> Add item
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
-
-            {/* ── Section 2: Tasks ── */}
-            <section className="space-y-5">
-              <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
-                <ClipboardList className="w-6 h-6 text-accent" /> Tasks
-              </h2>
-
-              {/* Add task form */}
-              <Card className="border-dashed border-2 border-border bg-muted/20">
-                <CardContent className="pt-5 space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="sm:col-span-2 space-y-1">
-                      <Label className="text-xs text-muted-foreground">Task Name</Label>
-                      <Input
-                        placeholder="e.g. Research florists in the area"
-                        value={newTaskName}
-                        onChange={(e) => setNewTaskName(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === "Enter") addTask(); }}
-                        className="h-9"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Category</Label>
-                      <select
-                        value={newTaskCategory}
-                        onChange={(e) => setNewTaskCategory(e.target.value)}
-                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
-                      >
-                        {TASK_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Due Date</Label>
-                      <Input
-                        placeholder="e.g. March 1"
-                        value={newTaskDue}
-                        onChange={(e) => setNewTaskDue(e.target.value)}
-                        className="h-9"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Assignee</Label>
-                      <select
-                        value={newTaskAssignee}
-                        onChange={(e) => setNewTaskAssignee(e.target.value as Task["assignee"])}
-                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
-                      >
-                        <option value="self">Me</option>
-                        <option value="partner">Partner</option>
-                        <option value="planner">Planner</option>
-                      </select>
-                    </div>
-                  </div>
-                  <Button size="sm" className="w-full rounded-full gap-2" onClick={addTask}>
-                    <Plus className="w-4 h-4" /> Add Task
-                  </Button>
-                </CardContent>
-              </Card>
-
-              {/* Task list */}
-              {tasks.length === 0 ? (
-                <div className="text-center py-10 text-muted-foreground text-sm italic">
-                  No tasks yet. Add your first task above.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {tasks.map((task) => (
-                    <div
-                      key={task.id}
-                      className={cn(
-                        "flex items-center gap-4 p-4 rounded-xl border bg-card transition-all",
-                        task.status === "done" ? "opacity-60 border-border/50" : "border-border hover:border-primary/20"
-                      )}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <p className={cn(
-                          "text-sm font-medium",
-                          task.status === "done" && "line-through text-muted-foreground"
-                        )}>
-                          {task.name}
-                        </p>
-                        <div className="flex items-center gap-2 mt-1">
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">{task.category}</Badge>
-                          {task.dueDate && (
-                            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                              <Clock className="w-3 h-3" /> {task.dueDate}
-                            </span>
-                          )}
-                          <span className="text-[10px] text-muted-foreground">
-                            {task.assignee === "self" ? "Me" : task.assignee === "partner" ? "Partner" : "Planner"}
-                          </span>
-                        </div>
-                      </div>
-                      <select
-                        value={task.status}
-                        onChange={(e) => updateTaskStatus(task.id, e.target.value as Task["status"])}
-                        className="h-7 rounded-md border border-input bg-background px-2 text-xs shrink-0"
-                      >
-                        <option value="not_started">Not Started</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="done">Done</option>
-                      </select>
-                      <button
-                        onClick={() => deleteTask(task.id)}
-                        className="text-muted-foreground hover:text-destructive transition-colors shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* ── Right Column ── */}
-          <div className="space-y-10">
-
-            {/* ── Section 3: Vendor Management Link ── */}
-            <section className="space-y-5">
-              <h2 className="text-xl font-serif font-bold text-foreground flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-accent" /> Vendors
-              </h2>
-              <Link href="/vendors" className="block bg-card border border-border rounded-2xl p-5 hover:border-primary/40 hover:bg-primary/5 transition-all group">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold text-foreground">Vendor Management</p>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        Track status, contracts, payments, and get negotiation tips for every vendor.
-                      </p>
-                    </div>
-                    <ArrowRight className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors shrink-0 ml-4" />
-                  </div>
-              </Link>
-            </section>
-
-            {/* ── Section 4: Payment Timeline ── */}
-            <section className="space-y-5">
-              <h2 className="text-xl font-serif font-bold text-foreground flex items-center gap-2">
-                <Users className="w-5 h-5 text-accent" /> Payment Timeline
-              </h2>
-
-              <div className="space-y-3 relative">
-                <div className="absolute left-2.5 top-4 bottom-4 w-0.5 bg-primary/10" />
-                {payments.map((p) => (
-                  <div
-                    key={p.id}
-                    className={cn(
-                      "flex items-start gap-4 relative z-10 p-4 rounded-xl border transition-all",
-                      p.paid ? "bg-green-50/50 border-green-200/60 opacity-70" : "bg-card border-border"
-                    )}
-                  >
-                    <button
-                      onClick={() => togglePayment(p.id)}
-                      className="mt-0.5 shrink-0"
-                    >
-                      {p.paid
-                        ? <CheckCircle2 className="w-5 h-5 text-green-600" />
-                        : <Circle className="w-5 h-5 text-muted-foreground/40" />
-                      }
-                    </button>
-                    <div className="flex-1 min-w-0">
-                      <p className={cn("text-sm font-bold", p.paid && "line-through text-muted-foreground")}>
-                        {p.label}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{p.date}</p>
-                    </div>
-                    <span className="text-sm font-bold text-primary shrink-0">{p.amount}</span>
-                  </div>
-                ))}
-              </div>
-
-              {showAddPayment ? (
-                <Card className="border-dashed border-2 border-border">
-                  <CardContent className="pt-4 space-y-3">
-                    <div className="grid grid-cols-2 gap-2">
-                      <Input placeholder="Date (e.g. Jul 1)" value={newPayDate} onChange={(e) => setNewPayDate(e.target.value)} className="h-8 text-sm" />
-                      <Input placeholder="Amount (e.g. 2500)" value={newPayAmount} onChange={(e) => setNewPayAmount(e.target.value)} className="h-8 text-sm" />
-                    </div>
-                    <Input placeholder="Description" value={newPayLabel} onChange={(e) => setNewPayLabel(e.target.value)} className="h-8 text-sm" />
-                    <div className="flex gap-2">
-                      <Button size="sm" className="flex-1 rounded-full" onClick={addPayment}>Add</Button>
-                      <Button size="sm" variant="ghost" className="flex-1 rounded-full" onClick={() => setShowAddPayment(false)}>Cancel</Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full gap-2 text-xs text-accent hover:bg-accent/10 rounded-full"
-                  onClick={() => setShowAddPayment(true)}
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add Payment
-                </Button>
-              )}
-            </section>
-          </div>
+        {/* Timeline header */}
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2">
+            <CalendarDays className="w-6 h-6 text-accent" /> Timeline
+          </h2>
+          <Badge variant="secondary">{doneCount}/{totalCount} complete</Badge>
         </div>
+
+        {!weddingDate && (
+          <div className="rounded-xl border border-dashed border-border bg-muted/30 p-6 text-sm space-y-2">
+            <p className="font-medium">No wedding date yet.</p>
+            <p className="text-muted-foreground">
+              Add it in the <a href="/builder" className="underline">Builder</a> and we&apos;ll plot your timeline by month.
+            </p>
+          </div>
+        )}
+
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <div className="space-y-8">
+            {orderedBucketKeys.map((bucket) => {
+              const items = grouped.get(bucket) ?? [];
+              return (
+                <BucketSection
+                  key={bucket}
+                  bucket={bucket}
+                  items={items}
+                  onCycleStatus={(m) =>
+                    patchMilestone(m.id, {
+                      status: STATUS_CYCLE[m.status],
+                      done: STATUS_CYCLE[m.status] === "done",
+                    })
+                  }
+                  onRename={(id, label) => patchMilestone(id, { label })}
+                  onDelete={removeMilestone}
+                />
+              );
+            })}
+          </div>
+        </DndContext>
       </div>
     </Shell>
+  );
+}
+
+// ─── BucketSection ────────────────────────────────────────────────────────────
+
+interface BucketSectionProps {
+  bucket: string;
+  items: Milestone[];
+  onCycleStatus: (m: Milestone) => void;
+  onRename: (id: string, label: string) => void;
+  onDelete: (id: string) => void;
+}
+
+function BucketSection({ bucket, items, onCycleStatus, onRename, onDelete }: BucketSectionProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: bucket, data: { bucket } });
+  const doneCount = items.filter((m) => m.status === "done").length;
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center gap-3">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-foreground">
+          {formatBucket(bucket)}
+        </h3>
+        <div className="flex-1 h-px bg-border" />
+        <span className="text-xs text-muted-foreground">{doneCount}/{items.length}</span>
+      </div>
+      <div
+        ref={setNodeRef}
+        className={cn(
+          "min-h-[40px] rounded-xl transition-colors",
+          isOver && "bg-primary/5 ring-1 ring-primary/20",
+          items.length === 0 && "border border-dashed border-border/60 px-4 py-3 text-xs text-muted-foreground",
+        )}
+      >
+        {items.length === 0 ? (
+          <span>Drop a task here</span>
+        ) : (
+          <SortableContext items={items.map((m) => m.id)} strategy={verticalListSortingStrategy}>
+            <div className="space-y-2">
+              {items.map((m) => (
+                <TaskRow
+                  key={m.id}
+                  milestone={m}
+                  bucket={bucket}
+                  onCycleStatus={() => onCycleStatus(m)}
+                  onRename={(label) => onRename(m.id, label)}
+                  onDelete={() => onDelete(m.id)}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ─── TaskRow ──────────────────────────────────────────────────────────────────
+
+interface TaskRowProps {
+  milestone: Milestone;
+  bucket: string;
+  onCycleStatus: () => void;
+  onRename: (label: string) => void;
+  onDelete: () => void;
+}
+
+function TaskRow({ milestone, bucket, onCycleStatus, onRename, onDelete }: TaskRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: milestone.id,
+    data: { bucket },
+  });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(milestone.label);
+  useEffect(() => { setDraft(milestone.label); }, [milestone.label]);
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.6 : 1,
+  };
+
+  const commitRename = () => {
+    const trimmed = draft.trim();
+    if (trimmed && trimmed !== milestone.label) onRename(trimmed);
+    setEditing(false);
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "group flex items-center gap-3 p-3 rounded-xl border bg-card",
+        milestone.status === "done" && "opacity-70",
+      )}
+    >
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground shrink-0"
+        aria-label="Reorder task"
+      >
+        <GripVertical className="w-4 h-4" />
+      </button>
+
+      <div className="flex-1 min-w-0">
+        {editing ? (
+          <Input
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename();
+              if (e.key === "Escape") { setDraft(milestone.label); setEditing(false); }
+            }}
+            className="h-8 text-sm"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className={cn(
+              "text-sm text-left w-full truncate",
+              milestone.status === "done" && "line-through text-muted-foreground",
+            )}
+          >
+            {milestone.label}
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onCycleStatus}
+        className={cn(
+          "text-xs font-medium px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors",
+          STATUS_CLASS[milestone.status],
+        )}
+        title="Click to change status"
+      >
+        {STATUS_LABEL[milestone.status]}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-foreground shrink-0"
+        aria-label="Rename"
+      >
+        <Pencil className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive shrink-0"
+        aria-label="Delete"
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </div>
   );
 }

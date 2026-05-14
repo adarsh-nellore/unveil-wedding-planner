@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { CheckCircle2, FileText, UploadCloud, X, Mail, Search, TrendingDown, Play } from "lucide-react";
+import { CheckCircle2, FileText, UploadCloud, X, Mail, Search, TrendingDown, Play, AlertTriangle, Lightbulb, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
@@ -239,7 +239,18 @@ export default function Home() {
 
   const [, navigate] = useLocation();
 
-  const { enterGuestMode } = useAuth();
+  const { enterGuestMode, openAuthModal } = useAuth();
+
+  function handleAccountCta() {
+    try {
+      posthog.capture("landing_cta_clicked");
+      const fbq = typeof window !== "undefined"
+        ? (window as unknown as Record<string, unknown>)["fbq"] as ((...args: unknown[]) => void) | undefined
+        : undefined;
+      fbq?.("track", "Lead");
+    } catch { /* analytics shouldn't break CTA */ }
+    openAuthModal();
+  }
 
   const [earlyAccessOpen, setEarlyAccessOpen] = useState(false);
   const [earlyAccessYourName, setEarlyAccessYourName] = useState("");
@@ -433,7 +444,7 @@ export default function Home() {
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={openEarlyAccess}
+              onClick={handleAccountCta}
               className="text-sm font-semibold text-white shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
               style={{ backgroundColor: "#3d5fa0", borderRadius: "8px", padding: "8px 20px" }}
             >
@@ -450,18 +461,243 @@ export default function Home() {
           background: "linear-gradient(160deg, hsl(220, 42%, 18%) 0%, hsl(218, 48%, 24%) 50%, hsl(215, 44%, 20%) 100%)",
         }}
       >
-        <div className="w-full flex flex-col items-center justify-center text-center px-6 pt-20 pb-14">
+        <div className="w-full flex flex-col items-center justify-center text-center px-6 pt-20 pb-10">
           <h1
             className="text-4xl md:text-5xl lg:text-6xl font-semibold leading-[1.15] mb-5 text-white"
             style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
           >
             Don't overpay for your wedding.
           </h1>
-          <p className="text-lg md:text-xl leading-relaxed max-w-2xl font-medium mb-8" style={{ color: "rgba(255,255,255,0.75)" }}>
+          <p className="text-lg md:text-xl leading-relaxed max-w-2xl font-medium mb-10" style={{ color: "rgba(255,255,255,0.75)" }}>
             Couples who plan with Unveil save thousands — with real price benchmarks, hidden fee detection, and a clear budget built around your vision.
           </p>
+
+          {/* Expanded Venue Comparison Card */}
+          <div
+            className="w-full max-w-4xl mx-auto mb-10 rounded-2xl overflow-hidden text-left"
+            style={{
+              background: "hsl(36, 55%, 98%)",
+              border: "1px solid hsl(35, 25%, 87%)",
+              boxShadow: "0 24px 80px -12px rgba(0,0,0,0.55), 0 4px 20px -4px rgba(0,0,0,0.3)",
+            }}
+          >
+            {/* App chrome / title bar */}
+            <div
+              className="px-5 py-3 flex items-center gap-3 border-b"
+              style={{ background: "hsl(220, 38%, 16%)", borderColor: "rgba(255,255,255,0.08)" }}
+            >
+              <div className="flex items-center gap-1.5">
+                <div className="w-3 h-3 rounded-full" style={{ background: "#ff5f57" }} />
+                <div className="w-3 h-3 rounded-full" style={{ background: "#febc2e" }} />
+                <div className="w-3 h-3 rounded-full" style={{ background: "#28c840" }} />
+              </div>
+              <div className="flex-1 flex items-center justify-center gap-2">
+                <FileText className="h-3.5 w-3.5" style={{ color: "rgba(255,255,255,0.5)" }} />
+                <span className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.6)", fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif" }}>
+                  Unveil — Venue Quote Analysis
+                </span>
+              </div>
+              <span
+                className="text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
+                style={{ background: "hsl(220, 65%, 55%, 0.2)", color: "#7aaeff", border: "1px solid hsl(220,65%,55%)/30" }}
+              >
+                <ShieldCheck className="h-2.5 w-2.5" />
+                Analyzed
+              </span>
+            </div>
+
+            {/* AI Insight banner */}
+            <div
+              className="px-6 py-3.5 flex items-start gap-3 border-b"
+              style={{ background: "hsl(38, 95%, 96%)", borderColor: "hsl(38, 60%, 85%)" }}
+            >
+              <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" style={{ color: "hsl(38, 80%, 42%)" }} />
+              <div>
+                <span className="text-xs font-bold block mb-0.5" style={{ color: "hsl(38, 70%, 30%)" }}>
+                  AI detected hidden fees in 2 of 3 quotes
+                </span>
+                <span className="text-xs" style={{ color: "hsl(38, 50%, 40%)" }}>
+                  True costs run 18–24% higher than the quoted prices — Grand Ballroom buries a 22% service charge in fine print.
+                </span>
+              </div>
+            </div>
+
+            {/* Comparison grid */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr style={{ borderBottom: "1px solid hsl(35, 25%, 87%)" }}>
+                    <th className="px-5 py-3 text-left text-xs font-semibold w-36" style={{ color: "hsl(220, 10%, 55%)", background: "hsl(36, 45%, 95%)" }}>
+                      Line item
+                    </th>
+                    {[
+                      { name: "Grand Ballroom", badge: "High fees", badgeBg: "hsl(0, 70%, 92%)", badgeColor: "hsl(0, 55%, 38%)", highlight: false },
+                      { name: "Garden Estate", badge: "Best value", badgeBg: "hsl(142, 60%, 88%)", badgeColor: "hsl(142, 50%, 28%)", highlight: true },
+                      { name: "The Loft at Vine", badge: "Hidden fees", badgeBg: "hsl(38, 90%, 90%)", badgeColor: "hsl(38, 65%, 35%)", highlight: false },
+                    ].map((venue) => (
+                      <th
+                        key={venue.name}
+                        className="px-5 py-3 text-center"
+                        style={{
+                          background: venue.highlight ? "hsl(220, 65%, 55%, 0.06)" : "hsl(36, 45%, 95%)",
+                          borderLeft: "1px solid hsl(35, 25%, 87%)",
+                        }}
+                      >
+                        <div className="flex flex-col items-center gap-1.5">
+                          <span className="text-xs font-bold" style={{ color: "hsl(220, 38%, 18%)", fontFamily: "'Playfair Display', Georgia, serif" }}>
+                            {venue.name}
+                          </span>
+                          <span
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                            style={{ background: venue.badgeBg, color: venue.badgeColor }}
+                          >
+                            {venue.badge}
+                          </span>
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    {
+                      label: "Venue rental",
+                      values: ["$9,500", "$7,200", "$8,800"],
+                      flagged: [false, false, false],
+                      muted: true,
+                    },
+                    {
+                      label: "F&B minimum",
+                      values: ["$3,000", "$2,500", "$2,800"],
+                      flagged: [false, false, false],
+                      muted: true,
+                    },
+                    {
+                      label: "Service fee",
+                      values: ["+22% ($2,090)", "+10% ($720)", "+18% ($2,088)"],
+                      flagged: [true, false, true],
+                      muted: false,
+                      note: "Over 15% is above market rate",
+                    },
+                    {
+                      label: "Tax",
+                      values: ["+4% ($464)", "+3% ($216)", "+3% ($348)"],
+                      flagged: [false, false, false],
+                      muted: true,
+                    },
+                    {
+                      label: "Parking",
+                      values: ["$500", "Included", "$400"],
+                      flagged: [true, false, true],
+                      muted: false,
+                      note: "Often negotiable or waivable",
+                    },
+                    {
+                      label: "Ceremony fee",
+                      values: ["$800", "$600", "$0"],
+                      flagged: [false, false, false],
+                      muted: true,
+                    },
+                  ].map((row, ri) => (
+                    <tr
+                      key={ri}
+                      style={{ borderBottom: "1px solid hsl(35, 20%, 91%)" }}
+                    >
+                      <td className="px-5 py-3" style={{ background: "hsl(36, 45%, 97%)" }}>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-medium" style={{ color: "hsl(220, 20%, 40%)" }}>{row.label}</span>
+                          {row.note && (
+                            <span className="text-[10px] italic" style={{ color: "hsl(38, 60%, 45%)" }}>⚠</span>
+                          )}
+                        </div>
+                        {row.note && (
+                          <span className="text-[10px]" style={{ color: "hsl(38, 55%, 48%)" }}>{row.note}</span>
+                        )}
+                      </td>
+                      {row.values.map((val, vi) => (
+                        <td
+                          key={vi}
+                          className="px-5 py-3 text-center"
+                          style={{
+                            background: vi === 1 ? "hsl(220, 65%, 55%, 0.04)" : "transparent",
+                            borderLeft: "1px solid hsl(35, 25%, 87%)",
+                          }}
+                        >
+                          <span
+                            className="text-xs font-medium flex items-center justify-center gap-1"
+                            style={{
+                              color: row.flagged[vi]
+                                ? "hsl(38, 65%, 40%)"
+                                : vi === 1
+                                ? "#4A7AC7"
+                                : "hsl(220, 30%, 30%)",
+                            }}
+                          >
+                            {row.flagged[vi] && <AlertTriangle className="h-3 w-3 flex-shrink-0" />}
+                            {val}
+                          </span>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+
+                  {/* True cost row */}
+                  <tr style={{ borderTop: "2px solid hsl(35, 25%, 82%)" }}>
+                    <td className="px-5 py-4" style={{ background: "hsl(36, 45%, 94%)" }}>
+                      <span className="text-xs font-bold" style={{ color: "hsl(220, 38%, 16%)" }}>True cost</span>
+                    </td>
+                    {[
+                      { val: "$16,354", highlight: false },
+                      { val: "$11,236", highlight: true },
+                      { val: "$14,436", highlight: false },
+                    ].map((cell, i) => (
+                      <td
+                        key={i}
+                        className="px-5 py-4 text-center"
+                        style={{
+                          background: i === 1 ? "hsl(220, 65%, 55%, 0.08)" : "hsl(36, 45%, 94%)",
+                          borderLeft: "1px solid hsl(35, 25%, 87%)",
+                        }}
+                      >
+                        <span
+                          className="text-sm font-bold"
+                          style={{ color: cell.highlight ? "#4A7AC7" : "hsl(220, 38%, 18%)" }}
+                        >
+                          {cell.val}
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Savings footer */}
+            <div
+              className="px-6 py-4 flex items-center justify-between"
+              style={{ background: "hsl(142, 48%, 28%)", borderTop: "1px solid hsl(142, 40%, 40%)" }}
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-white flex-shrink-0" />
+                <span className="text-xs font-bold tracking-wide text-white">Potential savings by choosing Garden Estate</span>
+              </div>
+              <span className="text-base font-bold text-white">$5,118</span>
+            </div>
+
+            {/* Negotiation tip */}
+            <div
+              className="px-6 py-3.5 flex items-start gap-3"
+              style={{ background: "hsl(220, 50%, 96%)", borderTop: "1px solid hsl(220, 30%, 88%)" }}
+            >
+              <Lightbulb className="h-4 w-4 flex-shrink-0 mt-0.5" style={{ color: "#4A7AC7" }} />
+              <span className="text-xs" style={{ color: "hsl(220, 38%, 30%)" }}>
+                <strong>Negotiation tip:</strong> Ask Grand Ballroom to cap their service fee at 15% — that alone could save you ~$875 and brings them closer to Garden Estate's true cost.
+              </span>
+            </div>
+          </div>
+
           <button
-            onClick={openEarlyAccess}
+            onClick={handleAccountCta}
             className="text-sm font-semibold shadow-lg hover:shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0"
             style={{ backgroundColor: "#fff", color: "#1a1a1a", borderRadius: "8px", padding: "12px 32px", letterSpacing: "0.01em" }}
           >
@@ -560,7 +796,7 @@ export default function Home() {
 
             <div id="email-capture" className="animate-in fade-in slide-in-from-bottom-8 duration-1000 delay-200 fill-mode-both mb-16 max-w-lg mx-auto">
               <button
-                onClick={openEarlyAccess}
+                onClick={handleAccountCta}
                 className="h-14 rounded-2xl px-10 text-sm font-bold text-white shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5"
                 style={{ backgroundColor: "#3d5fa0" }}
               >
@@ -652,125 +888,55 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Example Insight Block */}
-        <section className="py-20 md:py-28 bg-background relative overflow-hidden">
+        {/* Testimonials */}
+        <section className="py-20 md:py-24 bg-background relative overflow-hidden">
           <div className="absolute top-1/2 right-0 w-1/2 h-[600px] bg-gradient-to-l from-[hsl(38,60%,60%)]/6 to-transparent -translate-y-1/2 rounded-l-full blur-[120px] -z-10 pointer-events-none" />
-          <div className="max-w-6xl mx-auto px-6 lg:px-8">
-            <div className="grid lg:grid-cols-2 gap-16 lg:gap-24 items-center">
-              <div className="space-y-8 pr-4">
-                {[
-                  {
-                    quote: "I had no idea my venue quote had a 22% service charge buried in the fine print. Unveil caught it immediately — we saved over $4,000 just by knowing to push back.",
-                    name: "Priya M.",
-                    detail: "Married Feb 2026 · Austin, TX",
-                    avatar: testimonialPriya,
-                    avatarPos: "50% 30%",
-                  },
-                  {
-                    quote: "Every vendor gave us a different format and we had no way to compare them. Unveil broke everything down so we could actually see what we were paying for. It made the whole process so much less stressful.",
-                    name: "Lauren & James K.",
-                    detail: "Engaged · Nashville, TN",
-                    avatar: testimonialLaurenJames,
-                    avatarPos: "50% 28%",
-                  },
-                ].map(({ quote, name, detail, avatar, avatarPos }, i) => (
-                  <div
-                    key={i}
-                    className="rounded-2xl p-7"
-                    style={{ background: "hsl(36, 45%, 94%)", border: "1px solid hsl(35, 25%, 87%)" }}
-                  >
-                    <p className="text-base leading-relaxed mb-5 font-medium" style={{ color: "hsl(220, 38%, 22%)" }}>
-                      "{quote}"
-                    </p>
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-full overflow-hidden flex-shrink-0 border" style={{ borderColor: "hsl(35, 25%, 82%)" }}>
-                        <img src={avatar} alt={name} className="w-full h-full object-cover" style={{ objectPosition: avatarPos }} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold" style={{ color: "hsl(220, 38%, 18%)" }}>{name}</p>
-                        <p className="text-xs text-muted-foreground">{detail}</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div
-                className="rounded-3xl shadow-2xl overflow-hidden transform lg:rotate-2 hover:rotate-0 transition-transform duration-500"
-                style={{
-                  background: "hsl(36, 55%, 98%)",
-                  border: "1px solid hsl(35, 25%, 87%)",
-                  boxShadow: "0 20px 60px -10px hsl(38, 40%, 60%)/15, 0 4px 16px -4px hsl(220, 30%, 20%)/8",
-                }}
+          <div className="max-w-4xl mx-auto px-6 lg:px-8">
+            <div className="text-center mb-10">
+              <p className="text-xs font-bold tracking-widest uppercase mb-3" style={{ color: "hsl(220, 10%, 60%)" }}>What couples are saying</p>
+              <h2
+                className="text-2xl md:text-3xl font-semibold"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif", color: "hsl(220, 38%, 18%)" }}
               >
+                Real savings, real couples
+              </h2>
+            </div>
+            <div className="grid md:grid-cols-2 gap-6">
+              {[
+                {
+                  quote: "I had no idea my venue quote had a 22% service charge buried in the fine print. Unveil caught it immediately — we saved over $4,000 just by knowing to push back.",
+                  name: "Priya M.",
+                  detail: "Married Feb 2026 · Austin, TX",
+                  avatar: testimonialPriya,
+                  avatarPos: "50% 30%",
+                },
+                {
+                  quote: "Every vendor gave us a different format and we had no way to compare them. Unveil broke everything down so we could actually see what we were paying for. It made the whole process so much less stressful.",
+                  name: "Lauren & James K.",
+                  detail: "Engaged · Nashville, TN",
+                  avatar: testimonialLaurenJames,
+                  avatarPos: "50% 28%",
+                },
+              ].map(({ quote, name, detail, avatar, avatarPos }, i) => (
                 <div
-                  className="px-7 py-5 border-b flex items-center justify-between"
-                  style={{ background: "hsl(36, 45%, 94%)", borderColor: "hsl(35, 25%, 87%)" }}
+                  key={i}
+                  className="rounded-2xl p-7"
+                  style={{ background: "hsl(36, 45%, 94%)", border: "1px solid hsl(35, 25%, 87%)" }}
                 >
+                  <p className="text-base leading-relaxed mb-5 font-medium" style={{ color: "hsl(220, 38%, 22%)" }}>
+                    "{quote}"
+                  </p>
                   <div className="flex items-center gap-3">
-                    <FileText className="h-5 w-5 text-foreground/50" />
-                    <h4 className="font-semibold text-base" style={{ fontFamily: "'Playfair Display', Georgia, serif" }}>
-                      Venue Quote Comparison
-                    </h4>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className="text-xs py-1"
-                    style={{ background: "hsl(220, 65%, 55%, 0.08)", color: "#4A7AC7", borderColor: "hsl(220,65%,55%)/25" }}
-                  >
-                    Analyzed
-                  </Badge>
-                </div>
-
-                <div className="grid grid-cols-2 divide-x text-sm" style={{ borderColor: "hsl(35, 25%, 87%)" }}>
-                  {[
-                    { name: "Grand Ballroom", quoted: "$9,500", service: "+$1,900", tax: "+$380", total: "$11,780", highlight: false },
-                    { name: "Garden Estate", quoted: "$7,200", service: "+$720", tax: "+$216", total: "$8,136", highlight: true },
-                  ].map((venue, i) => (
-                    <div key={i} className="p-6 space-y-4" style={venue.highlight ? { background: "hsl(220, 65%, 55%, 0.04)" } : {}}>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-sm text-foreground" style={{ fontFamily: "'Playfair Display', Georgia, serif" }}>
-                          {venue.name}
-                        </span>
-                        {venue.highlight && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "hsl(142, 60%, 88%)", color: "hsl(142, 50%, 30%)" }}>
-                            Better deal
-                          </span>
-                        )}
-                      </div>
-                      <div className="space-y-2.5">
-                        <div className="flex justify-between text-muted-foreground">
-                          <span>Quoted</span>
-                          <span className="font-medium text-foreground">{venue.quoted}</span>
-                        </div>
-                        <div className="flex justify-between items-center">
-                          <span className="text-muted-foreground">Service fee</span>
-                          <span className="font-medium" style={{ color: "hsl(38, 65%, 42%)" }}>{venue.service}</span>
-                        </div>
-                        <div className="flex justify-between text-muted-foreground">
-                          <span>Tax</span>
-                          <span>{venue.tax}</span>
-                        </div>
-                        <div className="flex justify-between pt-2.5 border-t font-bold" style={{ borderColor: "hsl(35, 25%, 87%)" }}>
-                          <span className="text-foreground">True cost</span>
-                          <span style={{ color: venue.highlight ? "#4A7AC7" : "hsl(220, 38%, 18%)" }}>{venue.total}</span>
-                        </div>
-                      </div>
+                    <div className="h-9 w-9 rounded-full overflow-hidden flex-shrink-0 border" style={{ borderColor: "hsl(35, 25%, 82%)" }}>
+                      <img src={avatar} alt={name} className="w-full h-full object-cover" style={{ objectPosition: avatarPos }} />
                     </div>
-                  ))}
-                </div>
-
-                <div
-                  className="px-7 py-5 flex items-center justify-between"
-                  style={{ background: "hsl(142, 50%, 30%)", borderTop: "1px solid hsl(142, 40%, 85%)" }}
-                >
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-5 w-5 flex-shrink-0 text-white" />
-                    <span className="text-sm font-bold tracking-wide text-white">Potential savings identified</span>
+                    <div>
+                      <p className="text-sm font-semibold" style={{ color: "hsl(220, 38%, 18%)" }}>{name}</p>
+                      <p className="text-xs text-muted-foreground">{detail}</p>
+                    </div>
                   </div>
-                  <span className="text-lg font-bold text-white">$3,644</span>
                 </div>
-              </div>
+              ))}
             </div>
           </div>
         </section>
@@ -909,7 +1075,7 @@ export default function Home() {
               We make it easy to break down any quote, get answers from real experts, and know exactly what you're walking into — before you sign anything.
             </p>
             <button
-              onClick={openEarlyAccess}
+              onClick={handleAccountCta}
               className="h-14 rounded-2xl px-10 text-sm font-bold text-white shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5"
               style={{ backgroundColor: "#3d5fa0" }}
             >

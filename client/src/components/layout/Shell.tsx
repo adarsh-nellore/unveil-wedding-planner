@@ -1,15 +1,16 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard, Calculator, FileText, Sparkles,
+  LayoutDashboard, FileText, Sparkles, Library,
   ClipboardList, ChevronLeft, ChevronRight, MessageSquare, Send, X,
-  LogOut, UserPlus, ArrowRight, NotebookPen, Users, Building2, Home, Plus,
+  LogOut, UserPlus, ArrowRight, NotebookPen, Users, Building2, Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
 import { OnboardingTour } from "@/components/OnboardingTour";
 import { GoogleConnect } from "@/components/GoogleConnect";
 
@@ -23,15 +24,43 @@ interface ChatMessage {
 
 // ─── Shell Component ───────────────────────────────────────────────────────────
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, hideSidebar = false }: { children: React.ReactNode; hideSidebar?: boolean }) {
   const [location] = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [hiddenLinks, setHiddenLinks] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem("wedagent_hidden_nav") || "[]"); }
-    catch { return []; }
+    try {
+      const seeded = localStorage.getItem("wedagent_hidden_nav_seeded");
+      const stored = localStorage.getItem("wedagent_hidden_nav");
+      if (!seeded && stored === null) {
+        // First run: tuck Notes, Guest List, Vendors into the "Hidden pages" expander.
+        const defaults = ["/notes", "/guests", "/vendors"];
+        localStorage.setItem("wedagent_hidden_nav", JSON.stringify(defaults));
+        localStorage.setItem("wedagent_hidden_nav_seeded", "1");
+        return defaults;
+      }
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
   });
   const [showHidden, setShowHidden] = useState(false);
   const { user, logoutMutation, isDemoMode, openAuthModal } = useAuth();
+  const { toast } = useToast();
+
+  const [feedback, setFeedback] = useState("");
+
+  const handleSendClick = () => {
+    const trimmed = feedback.trim();
+    if (!trimmed) return;
+    const subject = encodeURIComponent("Unveil feedback");
+    const body = encodeURIComponent(trimmed);
+    window.location.href = `mailto:hello@try-unveil.com?subject=${subject}&body=${body}`;
+    setFeedback("");
+    toast({
+      title: "Opening your email…",
+      description: "Your default mail app should open with the feedback prefilled.",
+    });
+  };
 
   useEffect(() => {
     localStorage.setItem("wedagent_hidden_nav", JSON.stringify(hiddenLinks));
@@ -59,14 +88,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [chatMessages]);
 
   const links = [
-    { href: "/home", label: "Home", icon: Home },
     { href: "/dashboard", label: "Budget Dashboard", icon: LayoutDashboard },
-    { href: "/builder", label: "Budget Builder", icon: Calculator },
     { href: "/quote-normalizer", label: "Quote Analysis", icon: FileText },
-    { href: "/planning", label: "Milestones", icon: ClipboardList },
-    { href: "/vendors", label: "Vendors", icon: Building2 },
-    { href: "/guests", label: "Guest List", icon: Users },
-    { href: "/notes", label: "Notes", icon: NotebookPen },
+    { href: "/planning", label: "Tasks", icon: ClipboardList },
+    // Vendors, Guest List, and Notes are intentionally hidden from the nav for now.
+    // Routes are still mounted in App.tsx if someone hits them directly.
+    // { href: "/vendors", label: "Vendors", icon: Building2 },
+    // { href: "/guests", label: "Guest List", icon: Users },
+    // { href: "/notes", label: "Notes", icon: NotebookPen },
+  ];
+
+  // Secondary group: pinned at the bottom of the primary nav block (set apart
+  // from the main destinations but always accessible).
+  const secondaryLinks = [
+    { href: "/quotes", label: "Quote Library", icon: Library },
   ];
 
   const sendMessage = async (targetInput?: string) => {
@@ -194,6 +229,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <OnboardingTour />
 
       {/* ── Left Sidebar ── */}
+      {!hideSidebar && (
       <aside
         className={cn(
           "border-r border-border bg-card hidden md:flex flex-col transition-all duration-200",
@@ -244,6 +280,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </div>
               );
             })}
+
+          {/* Secondary nav group — set apart with a subtle divider so it lives
+              outside the main destinations but stays one click away. */}
+          <div className={cn("pt-3 mt-3 border-t border-border/60", collapsed && "mx-1")}>
+            {secondaryLinks.map((link) => {
+              const active = location === link.href;
+              const Icon = link.icon;
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className={cn(
+                    "flex items-center rounded-md transition-colors",
+                    collapsed ? "justify-center px-2 py-3" : "gap-3 px-3 py-2",
+                    active
+                      ? "bg-blue/10 text-blue font-medium"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  )}
+                  title={collapsed ? link.label : undefined}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {!collapsed && <span className="font-medium text-sm">{link.label}</span>}
+                </Link>
+              );
+            })}
+          </div>
         </nav>
 
         {/* Show hidden pages */}
@@ -275,6 +337,28 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Feedback */}
+        {!collapsed && (
+          <div className="px-4 py-3 border-t border-border space-y-2">
+            <p className="text-xs font-semibold text-foreground">Feedback</p>
+            <textarea
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+              placeholder="What would make this better?"
+              rows={3}
+              className="w-full text-xs rounded-md border border-border bg-background p-2 resize-none focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            <button
+              type="button"
+              onClick={handleSendClick}
+              disabled={!feedback.trim()}
+              className="w-full text-xs font-medium px-3 py-1.5 rounded-md bg-primary text-primary-foreground transition-all hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Send
+            </button>
           </div>
         )}
 
@@ -341,6 +425,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </aside>
+      )}
 
       {/* ── Main Content ── */}
       <main 

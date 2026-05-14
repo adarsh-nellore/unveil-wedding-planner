@@ -1,6 +1,18 @@
 node_modules
 dist
+.env
+.env.local
+.env.*.local
 .DS_Store
 server/public
 vite.config.ts.*
 *.tar.gz
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# Local-machine / Replit-only state — not for the public repo
+.local/
+.claude/settings.local.json
+/tmp/

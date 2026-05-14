@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { queryClient } from "./lib/queryClient";
@@ -7,13 +7,14 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { AuthModal } from "@/components/AuthModal";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import NotFound from "@/pages/not-found";
 
 import Home from "@/pages/home";
-import AppHome from "@/pages/app-home";
 import Builder from "@/pages/builder";
 import Dashboard from "@/pages/dashboard";
 import QuoteNormalizer from "@/pages/quote-normalizer";
+import Quotes from "@/pages/quotes";
 import Planning from "@/pages/planning";
 import Notes from "@/pages/notes";
 import Guests from "@/pages/guests";
@@ -48,7 +49,7 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/auth" component={AuthPage} />
       <Route path="/home">
-        <ProtectedRoute component={AppHome} />
+        <Redirect to="/dashboard" />
       </Route>
       <Route path="/dashboard">
         <ProtectedRoute component={Dashboard} />
@@ -58,6 +59,9 @@ function Router() {
       </Route>
       <Route path="/quote-normalizer">
         <ProtectedRoute component={QuoteNormalizer} />
+      </Route>
+      <Route path="/quotes">
+        <ProtectedRoute component={Quotes} />
       </Route>
       <Route path="/planning">
         <ProtectedRoute component={Planning} />
@@ -82,7 +86,9 @@ function App() {
       <TooltipProvider>
         <AuthProvider>
           <Toaster />
-          <Router />
+          <ErrorBoundary>
+            <Router />
+          </ErrorBoundary>
           <AuthModal />
         </AuthProvider>
       </TooltipProvider>

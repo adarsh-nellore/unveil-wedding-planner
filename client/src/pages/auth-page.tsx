@@ -12,6 +12,17 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
+async function postAuthDestination(): Promise<string> {
+  try {
+    const res = await fetch("/api/budget/categories", { credentials: "include" });
+    if (!res.ok) return "/dashboard";
+    const cats = (await res.json()) as unknown;
+    return Array.isArray(cats) && cats.length === 0 ? "/builder" : "/dashboard";
+  } catch {
+    return "/dashboard";
+  }
+}
+
 const authSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -40,7 +51,10 @@ export function LoginForm() {
 
   const onSubmit = (data: AuthForm) => {
     loginMutation.mutate(data, {
-      onSuccess: () => setLocation("/home"),
+      onSuccess: async () => {
+        const dest = await postAuthDestination();
+        setLocation(dest);
+      },
       onError: (err) =>
         toast({ title: "Login failed", description: err.message, variant: "destructive" }),
     });
@@ -82,6 +96,15 @@ export function LoginForm() {
   );
 }
 
+const DEV_REGISTER_DEFAULTS: RegisterForm = {
+  yourFirstName: "Alex",
+  yourLastName: "Rivera",
+  partnerFirstName: "Jordan",
+  partnerLastName: "Kim",
+  username: "testuser",
+  password: "testtest",
+};
+
 export function RegisterForm() {
   const { registerMutation } = useAuth();
   const { toast } = useToast();
@@ -91,7 +114,10 @@ export function RegisterForm() {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
+  } = useForm<RegisterForm>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: import.meta.env.DEV ? DEV_REGISTER_DEFAULTS : undefined,
+  });
 
   const onSubmit = (data: RegisterForm) => {
     const yourName = [data.yourFirstName, data.yourLastName].filter(Boolean).join(" ");
@@ -99,7 +125,7 @@ export function RegisterForm() {
     registerMutation.mutate(
       { username: data.username, password: data.password, yourName, partnerName },
       {
-        onSuccess: () => setLocation("/home"),
+        onSuccess: () => setLocation("/builder"),
         onError: (err) =>
           toast({ title: "Registration failed", description: err.message, variant: "destructive" }),
       }
@@ -169,9 +195,14 @@ export default function AuthPage() {
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    if (!isLoading && user) {
-      setLocation("/home");
-    }
+    if (isLoading || !user) return;
+    let cancelled = false;
+    postAuthDestination().then((dest) => {
+      if (!cancelled) setLocation(dest);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [user, isLoading, setLocation]);
 
   if (isLoading || user) return null;

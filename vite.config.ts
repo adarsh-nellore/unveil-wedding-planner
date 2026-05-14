@@ -8,7 +8,10 @@ import { metaImagesPlugin } from "./vite-plugin-meta-images";
 export default defineConfig({
   plugins: [
     react(),
-    runtimeErrorOverlay(),
+    // The Replit overlay plugin pipes browser runtime errors to the dev server's
+    // stdout. Locally that side-channel correlates with tsx exiting on transient
+    // compile errors, so only load it in the Replit environment.
+    ...(process.env.REPL_ID !== undefined ? [runtimeErrorOverlay()] : []),
     tailwindcss(),
     metaImagesPlugin(),
     ...(process.env.NODE_ENV !== "production" &&

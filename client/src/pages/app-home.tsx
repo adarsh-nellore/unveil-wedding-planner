@@ -27,10 +27,13 @@ const WEDDING_DATE = new Date("2027-06-14");
 const daysUntil = Math.ceil((WEDDING_DATE.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 
 const BUDGET_CATEGORIES = [
-  { name: "Venue & Catering", spent: 32500, target: 30000, status: "over" },
-  { name: "Photography & Video", spent: 5500, target: 8000, status: "under" },
+  { name: "Venue", spent: 12000, target: 12000, status: "on_target" },
+  { name: "Catering", spent: 20500, target: 18000, status: "over" },
+  { name: "Photography", spent: 2500, target: 5000, status: "under" },
+  { name: "Videography", spent: 3000, target: 4500, status: "under" },
   { name: "Florals & Decor", spent: 0, target: 5000, status: "pending" },
-  { name: "Attire & Beauty", spent: 4200, target: 4000, status: "over" },
+  { name: "Attire", spent: 3800, target: 3500, status: "over" },
+  { name: "Hair & Makeup", spent: 1000, target: 1200, status: "under" },
   { name: "Entertainment", spent: 6000, target: 6000, status: "on_target" },
 ];
 

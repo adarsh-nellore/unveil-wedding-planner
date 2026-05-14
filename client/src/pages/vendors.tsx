@@ -17,6 +17,7 @@ import {
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
+import { VENDOR_TIPS } from "@/lib/vendor-tips";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -76,153 +77,7 @@ function initVendors(): Vendor[] {
   return DEFAULT_CATEGORIES.map(blankVendor);
 }
 
-// ─── Vendor Tips Data ─────────────────────────────────────────────────────────
-
-interface TipCategory {
-  name: string;
-  questions: string[];
-  redFlags: string[];
-  script: string;
-}
-
-const VENDOR_TIPS: TipCategory[] = [
-  {
-    name: "Venue",
-    questions: [
-      "What is the all-in cost including setup, breakdown, and overtime fees?",
-      "Are there mandatory preferred vendor lists, or can we bring our own caterer/DJ?",
-      "What is the weather contingency plan for outdoor ceremonies?",
-      "Is the venue exclusively ours for the day, or are other events happening?",
-      "What is included — tables, chairs, linens, AV — versus what's rented separately?",
-    ],
-    redFlags: [
-      "Vague 'estimated' pricing without a detailed line-item breakdown.",
-      "Mandatory in-house catering with no per-head price disclosed upfront.",
-      "No written policy on overtime — verbal assurances don't protect you.",
-    ],
-    script:
-      "Hi [Name], we're considering [Venue Name] for our wedding on [Date] with approximately [X] guests. Could you send a fully itemized pricing sheet including all fees — setup, breakdown, overtime, and any mandatory add-ons? We'd also love to know your policy on outside vendors. Thank you!",
-  },
-  {
-    name: "Catering",
-    questions: [
-      "What is the per-head cost broken down by food, staffing, and rentals?",
-      "Are there cake-cutting fees, corkage fees, or service charge add-ons?",
-      "What is the staff-to-guest ratio, and what does that include?",
-      "Is a tasting included in the contract, or is there an additional charge?",
-      "What happens if a menu item becomes unavailable — what is the substitution process?",
-    ],
-    redFlags: [
-      "Refusing to provide itemized per-head pricing — total-only quotes hide markups.",
-      "No tasting offered before the contract is signed.",
-      "Gratuity listed as optional in the quote but required on final invoice.",
-    ],
-    script:
-      "Hi [Name], we're planning a [X]-guest wedding on [Date] and are evaluating caterers. Could you provide a fully itemized per-head quote including all service charges, gratuity, cake cutting, and corkage fees? We'd also like to understand your tasting policy. Looking forward to hearing from you!",
-  },
-  {
-    name: "Photography",
-    questions: [
-      "Who specifically will be our lead photographer — not just the studio name?",
-      "What is the turnaround time for the full gallery and highlight images?",
-      "Does the contract grant us full personal usage rights and printing rights?",
-      "What backup equipment do you carry, and what happens if you're ill on the day?",
-      "Is a second shooter included, and what is their experience level?",
-    ],
-    redFlags: [
-      "No written contract specifying the lead photographer by name — studios sometimes swap.",
-      "Turnaround time listed as 'within a few months' — get an exact date in writing.",
-      "Usage rights limited to personal use only — you may not be able to share on social media.",
-    ],
-    script:
-      "Hi [Name], we love your work and are interested in booking you for our [Date] wedding. Could you share your package details including who will be our lead photographer, turnaround times, licensing terms, and backup policies? We'd love to schedule a call to learn more.",
-  },
-  {
-    name: "Videography",
-    questions: [
-      "Is drone footage available, and are there permit requirements at our venue?",
-      "What is the length of the highlight reel, and is a full ceremony edit included?",
-      "Will we receive the raw footage, and how long do you store it?",
-      "What music licensing do you handle — or will we need to source licensed tracks?",
-      "What is your editing style — cinematic, documentary, or both?",
-    ],
-    redFlags: [
-      "Music in demos is copyrighted — ask what licensed music options you'll actually get.",
-      "No mention of audio equipment — ceremony audio from the venue mic is often poor quality.",
-      "Delivery timeline not specified — video editing often takes 3–6 months.",
-    ],
-    script:
-      "Hi [Name], we're interested in your videography services for our [Date] wedding. Could you share your packages, including highlight reel length, raw footage policy, drone availability, music licensing, and expected delivery timeline? Thank you!",
-  },
-  {
-    name: "Florals & Decor",
-    questions: [
-      "Can we see a mock-up or inspiration board before finalizing the contract?",
-      "What is your substitution policy if specific flowers are unavailable seasonally?",
-      "Does the quote include setup, breakdown, and any rental fees for vessels or stands?",
-      "What happens to the arrangements after the event — can we keep or donate them?",
-      "How far in advance do you lock in the final flower order?",
-    ],
-    redFlags: [
-      "Quote by 'feel' rather than itemized stems and labor — you lose price predictability.",
-      "No substitution clause — seasonal availability can drastically change your look.",
-      "Setup and breakdown not included — these can add hundreds to the final bill.",
-    ],
-    script:
-      "Hi [Name], we're planning our wedding for [Date] with a [style] aesthetic and approximately [X] tables. Could you share a sample itemized quote and let us know your process for mock-ups, substitutions, and setup/breakdown? We'd love to connect!",
-  },
-  {
-    name: "Attire",
-    questions: [
-      "What is the full timeline from order to final fitting — especially for custom or alterations?",
-      "Are alterations included, or are they quoted separately by a different vendor?",
-      "What is the rush fee if we're ordering within 6 months of the wedding?",
-      "What is the return or cancellation policy if something changes?",
-      "Do you offer preservation and cleaning services post-wedding?",
-    ],
-    redFlags: [
-      "Sample size only available — make sure they can order or adjust to your actual measurements.",
-      "Alteration costs excluded from the quote — these often add $300–$800 unexpectedly.",
-      "No written production timeline — verbal promises about delivery dates aren't enforceable.",
-    ],
-    script:
-      "Hi [Name], I'm looking for [attire type] for my [Date] wedding. Could you walk me through your ordering and alteration timeline, what's included in your pricing, and your policy on rush orders and cancellations?",
-  },
-  {
-    name: "Entertainment",
-    questions: [
-      "Will you personally perform, or could a substitute DJ/band be assigned to our date?",
-      "What equipment do you bring — and is there a backup plan if something fails?",
-      "Will you act as MC for announcements, or is that a separate role/fee?",
-      "What is the overtime rate if we want to extend the reception?",
-      "Can we provide a 'do not play' list, and how much input do we have on the set list?",
-    ],
-    redFlags: [
-      "No performance clause naming the specific performer — agencies can swap DJs last minute.",
-      "Equipment list vague — ask exactly what speakers, lights, and backup gear is included.",
-      "Overtime rate not specified upfront — this is often $150–$300/hour added at the end.",
-    ],
-    script:
-      "Hi [Name], we're interested in booking you for our [Date] wedding reception for approximately [X] guests at [Venue]. Could you share your package details including equipment, MC services, overtime rates, and how you handle music requests and 'do not play' lists?",
-  },
-  {
-    name: "Hair & Makeup",
-    questions: [
-      "Do you offer a trial session, and what does it cost?",
-      "Can you accommodate our full bridal party — what is your maximum capacity?",
-      "What time would you need to start to ensure everyone is ready before the ceremony?",
-      "Do you travel to the venue, or is there a travel/parking fee?",
-      "What products do you use — are they long-wear and photo-friendly?",
-    ],
-    redFlags: [
-      "No trial offered — seeing your look in person before the day is essential.",
-      "Team members not disclosed — ask who specifically will be doing each person's look.",
-      "Touch-up kit not included — confirm what happens if you need adjustments after getting ready.",
-    ],
-    script:
-      "Hi [Name], I'm getting married on [Date] and looking for hair and makeup for myself and [X] bridesmaids. Could you share your availability, pricing, timeline for a full party, travel fee, and whether a trial is included or available separately?",
-  },
-];
+// VENDOR_TIPS data lives in `client/src/lib/vendor-tips.ts` so the dashboard can reuse it.
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -544,49 +399,16 @@ export default function Vendors() {
                   </button>
 
                   {open && (
-                    <div className="border-t border-border px-5 py-5 space-y-6">
-                      {/* Questions */}
-                      <div>
-                        <div className="flex items-center gap-2 mb-3">
-                          <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
-                          <p className="text-sm font-semibold">Questions to ask</p>
+                    <div className="border-t border-border px-5 py-5 space-y-4">
+                      {tip.angles.map((angle, i) => (
+                        <div key={i} className="flex items-start gap-3">
+                          <Lightbulb className="w-4 h-4 text-amber-500 mt-1 shrink-0" />
+                          <div>
+                            <p className="text-sm font-semibold text-foreground leading-snug">{angle.title}</p>
+                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{angle.body}</p>
+                          </div>
                         </div>
-                        <ul className="space-y-2">
-                          {tip.questions.map((q, i) => (
-                            <li key={i} className="flex items-start gap-2 text-sm text-muted-foreground">
-                              <Check className="w-3.5 h-3.5 text-primary mt-0.5 shrink-0" />
-                              {q}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      {/* Red flags */}
-                      <div>
-                        <div className="flex items-center gap-2 mb-3">
-                          <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
-                          <p className="text-sm font-semibold">Red flags to watch for</p>
-                        </div>
-                        <ul className="space-y-2">
-                          {tip.redFlags.map((r, i) => (
-                            <li key={i} className="flex items-start gap-2 text-sm text-muted-foreground">
-                              <AlertTriangle className="w-3.5 h-3.5 text-red-400 mt-0.5 shrink-0" />
-                              {r}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      {/* Sample script */}
-                      <div>
-                        <div className="flex items-center gap-2 mb-3">
-                          <MessageSquare className="w-4 h-4 text-primary shrink-0" />
-                          <p className="text-sm font-semibold">Sample first-contact message</p>
-                        </div>
-                        <div className="bg-muted/50 border border-border rounded-lg p-4 text-sm text-muted-foreground leading-relaxed italic">
-                          "{tip.script}"
-                        </div>
-                      </div>
+                      ))}
                     </div>
                   )}
                 </div>

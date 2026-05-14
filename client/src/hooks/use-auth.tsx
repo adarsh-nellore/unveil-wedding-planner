@@ -54,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { data: user, isLoading } = useQuery<User | null>({
     queryKey: ["/api/user"],
     queryFn: getQueryFn({ on401: "returnNull" }),
+    refetchOnMount: "always",
   });
 
   const { data: googleStatus } = useQuery<{ linked: boolean } | null>({
@@ -103,6 +104,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: "",
     yourName: localStorage.getItem("guestYourName") || "",
     partnerName: localStorage.getItem("guestPartnerName") || "",
+    weddingDate: (() => {
+      try {
+        return localStorage.getItem("wedagent_wedding_date") || null;
+      } catch {
+        return null;
+      }
+    })(),
   };
 
   return (
